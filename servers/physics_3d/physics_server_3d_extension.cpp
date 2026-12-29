@@ -265,6 +265,8 @@ void PhysicsServer3DExtension::_bind_methods() {
 	GDVIRTUAL_BIND(_body_claim, "body");
 	GDVIRTUAL_BIND(_shape_claim, "shape");
 	GDVIRTUAL_BIND(_mesh_claim, "mesh");
+	GDVIRTUAL_BIND(_mesh_set_instance, "mesh", "instance");
+	GDVIRTUAL_BIND(_mesh_get_surface_sources, "mesh");
 
 	GDVIRTUAL_BIND(_body_set_param, "body", "param", "value");
 	GDVIRTUAL_BIND(_body_get_param, "body", "param");

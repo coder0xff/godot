@@ -79,6 +79,9 @@ private:
 
 	RBMap<uint32_t, ShapeData> shapes;
 
+	friend class ComputedCollisionShape3D;
+	uint32_t _add_computed_shape_owner(Object *p_owner, int p_index, const Transform3D &p_transform, bool p_disabled);
+
 	bool only_update_transform_changes = false; // This is used for sync to physics.
 
 	bool capture_input_on_drag = false;

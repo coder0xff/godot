@@ -550,6 +550,18 @@ uint32_t CollisionObject3D::create_shape_owner(Object *p_owner) {
 	return id;
 }
 
+uint32_t CollisionObject3D::_add_computed_shape_owner(Object *p_owner, int p_index, const Transform3D &p_transform, bool p_disabled) {
+	const uint32_t id = create_shape_owner(p_owner);
+	ShapeData &owner = shapes[id];
+	owner.xform = p_transform;
+	owner.disabled = p_disabled;
+	ShapeData::ShapeBase shape;
+	shape.index = p_index;
+	owner.shapes.push_back(shape);
+	total_subshapes++;
+	return id;
+}
+
 void CollisionObject3D::remove_shape_owner(uint32_t owner) {
 	ERR_FAIL_COND(!shapes.has(owner));
 
