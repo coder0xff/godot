@@ -342,7 +342,7 @@
 			<param index="0" name="body" type="RID" />
 			<description>
 				Returns a caller-owned, independent reference-counted duplicate of the last accepted PhysicsMaterial snapshot of what the opting-in server simulates. It may differ from an edited resource still attached to the node after refusal. The default is null. Returned snapshot edits do not alter simulation; assign a material to request a change.
-			With Fields, the returned yield Curve contains the accepted piecewise-linear sampled table with LINEAR tangents, at Godot Curve storage precision (f32 in standard builds); the authored Curve remains unchanged.
+				With Fields, the returned yield Curve contains the accepted piecewise-linear sampled table with LINEAR tangents, at Godot Curve storage precision (f32 in standard builds); the authored Curve remains unchanged.
 			</description>
 		</method>
 		<method name="_body_get_max_contacts_reported" qualifiers="virtual required const">
