@@ -44,7 +44,6 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "core/templates/hash_set.h"
 #include "core/templates/vector.h"
 #include "core/variant/array.h"
-#include "modules/modules_enabled.gen.h"
 #include "scene/3d/mesh_instance_3d.h"
 #include "scene/3d/physics/collision_polygon_3d.h"
 #include "scene/3d/physics/collision_shape_3d.h"
@@ -67,6 +66,8 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "servers/physics_3d/physics_server_3d_wrap_mt.h"
 #include "servers/rendering/renderer_scene_cull.h"
 #include "servers/rendering/rendering_server.h"
+
+#include "modules/modules_enabled.gen.h"
 
 #ifdef MODULE_GDSCRIPT_ENABLED
 #include "modules/gdscript/gdscript.h"
@@ -1183,15 +1184,33 @@ TEST_CASE("[PhysicsServer3D][Body events] A factory that frees the original leav
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] Invalid factory entries fall back to bare piece nodes") {
-	enum class BadOffer { PARENTED, IN_TREE, ADOPTED, DUPLICATE, SHAPE, POLYGON, TOO_FEW };
+	enum class BadOffer { PARENTED,
+		IN_TREE,
+		ADOPTED,
+		DUPLICATE,
+		SHAPE,
+		POLYGON,
+		TOO_FEW };
 	BadOffer kind = BadOffer::PARENTED;
 	SUBCASE("Already parented outside the tree") {}
-	SUBCASE("Already in the tree") { kind = BadOffer::IN_TREE; }
-	SUBCASE("Already adopted") { kind = BadOffer::ADOPTED; }
-	SUBCASE("Same node twice") { kind = BadOffer::DUPLICATE; }
-	SUBCASE("Has a CollisionShape3D") { kind = BadOffer::SHAPE; }
-	SUBCASE("Has a CollisionPolygon3D") { kind = BadOffer::POLYGON; }
-	SUBCASE("Returns too few entries") { kind = BadOffer::TOO_FEW; }
+	SUBCASE("Already in the tree") {
+		kind = BadOffer::IN_TREE;
+	}
+	SUBCASE("Already adopted") {
+		kind = BadOffer::ADOPTED;
+	}
+	SUBCASE("Same node twice") {
+		kind = BadOffer::DUPLICATE;
+	}
+	SUBCASE("Has a CollisionShape3D") {
+		kind = BadOffer::SHAPE;
+	}
+	SUBCASE("Has a CollisionPolygon3D") {
+		kind = BadOffer::POLYGON;
+	}
+	SUBCASE("Returns too few entries") {
+		kind = BadOffer::TOO_FEW;
+	}
 
 	PhysicsServer3DExtension server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
