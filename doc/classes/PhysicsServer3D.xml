@@ -1955,6 +1955,9 @@
 		<constant name="SPACE_PARAM_SOLVER_ITERATIONS" value="7" enum="SpaceParameter">
 			Constant to set/get the number of solver iterations for contacts and constraints. The greater the number of iterations, the more accurate the collisions and constraints will be. However, a greater number of iterations requires more CPU power, which can decrease performance.
 		</constant>
+		<constant name="SPACE_PARAM_LOSS" value="8" enum="SpaceParameter">
+			How soon the swinging of the space's bodies is calmed. 0, the default, calms nothing. Only for servers that have it.
+		</constant>
 		<constant name="BODY_AXIS_LINEAR_X" value="1" enum="BodyAxis">
 		</constant>
 		<constant name="BODY_AXIS_LINEAR_Y" value="2" enum="BodyAxis">
