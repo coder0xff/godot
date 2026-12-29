@@ -40,14 +40,19 @@
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/gui/editor_spin_slider.h"
+#include "editor/inspector/editor_properties.h"
+#include "editor/inspector/editor_resource_picker.h"
 #include "editor/scene/canvas_item_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "scene/gui/box_container.h"
 #include "scene/gui/flow_container.h"
+#include "scene/gui/line_edit.h"
 #include "scene/gui/menu_button.h"
 #include "scene/gui/popup_menu.h"
 #include "scene/gui/separator.h"
 #include "scene/resources/image_texture.h"
+#include "scene/resources/physics_material.h"
 
 CurveEdit::CurveEdit() {
 	set_focus_mode(FOCUS_ALL);
@@ -1042,10 +1047,122 @@ void EditorInspectorPluginCurve::parse_begin(Object *p_object) {
 	add_custom_control(editor);
 }
 
+Ref<Curve> MaterialCurveEditor::with_constant(const Ref<Curve> &p_curve, real_t p_value) {
+	Ref<Curve> replacement;
+	if (p_curve.is_valid()) {
+		replacement = p_curve->duplicate();
+		replacement->set_max_value(MAX(replacement->get_max_value(), p_value));
+		replacement->set_min_value(MIN(replacement->get_min_value(), p_value));
+		replacement->set_point_value(0, p_value);
+	} else {
+		replacement.instantiate();
+		replacement->set_max_domain(3000.0);
+		replacement->set_max_value(MAX(1.0, p_value));
+		replacement->set_min_value(MIN(0.0, p_value));
+		replacement->add_point(Vector2(293.0, p_value));
+	}
+	return replacement;
+}
+
+#if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+class EditorPropertyMaterialCurve : public EditorPropertyResource {
+	GDCLASS(EditorPropertyMaterialCurve, EditorPropertyResource);
+
+	LineEdit *constant = nullptr;
+	Ref<Curve> curve;
+
+	void _update_constant() {
+		const bool one_point = curve.is_valid() && curve->get_point_count() == 1;
+		constant->set_visible(curve.is_null() || one_point);
+		if (!constant->has_focus()) {
+			constant->set_text(one_point ? String::num_scientific(curve->get_point_position(0).y) : String());
+		}
+	}
+
+	void _submit(const String &p_text) {
+		const String text = p_text.strip_edges();
+		if (is_read_only() || !text.is_valid_float() || (curve.is_valid() && curve->get_point_count() != 1)) {
+			return;
+		}
+		const real_t value = text.to_float();
+		if (!Math::is_finite(value) || (curve.is_valid() && curve->get_point_position(0).y == value)) {
+			return;
+		}
+		// The inspector records the original resource for undo.
+		emit_changed(get_edited_property(), MaterialCurveEditor::with_constant(curve, value));
+		update_property();
+	}
+
+protected:
+	void _set_read_only(bool p_read_only) override {
+		EditorPropertyResource::_set_read_only(p_read_only);
+		constant->set_editable(!p_read_only);
+	}
+
+public:
+	void update_property() override {
+		EditorPropertyResource::update_property();
+		const Ref<Curve> current = get_edited_property_value();
+		if (curve != current) {
+			const Callable changed = callable_mp(this, &EditorPropertyMaterialCurve::_update_constant);
+			if (curve.is_valid()) {
+				curve->disconnect_changed(changed);
+			}
+			curve = current;
+			if (curve.is_valid()) {
+				curve->connect_changed(changed);
+			}
+		}
+		_update_constant();
+	}
+
+	EditorPropertyMaterialCurve(Object *p_object, const String &p_path) {
+		setup(p_object, p_path, "Curve");
+		HBoxContainer *row = memnew(HBoxContainer);
+		add_child(row);
+		constant = memnew(LineEdit);
+		constant->set_h_size_flags(SIZE_EXPAND_FILL);
+		constant->set_placeholder(TTR("Constant"));
+		constant->set_accessibility_name(TTRC("Material Curve Constant"));
+		constant->set_tooltip_text(TTR("Enter a number to assign a constant curve."));
+		row->add_child(constant);
+		add_focusable(constant);
+		get_resource_picker()->reparent(row, false);
+
+		constant->connect(SceneStringName(text_submitted), callable_mp(this, &EditorPropertyMaterialCurve::_submit));
+		constant->connect(SceneStringName(focus_exited), callable_mp(this, &EditorPropertyMaterialCurve::_update_constant));
+	}
+};
+
+class EditorInspectorPluginMaterialCurve : public EditorInspectorPlugin {
+	GDCLASS(EditorInspectorPluginMaterialCurve, EditorInspectorPlugin);
+
+public:
+	bool can_handle(Object *p_object) override {
+		return Object::cast_to<PhysicsMaterial>(p_object) != nullptr;
+	}
+
+	bool parse_property(Object *p_object, const Variant::Type p_type, const String &p_path, const PropertyHint p_hint, const String &p_hint_text, const BitField<PropertyUsageFlags> p_usage, const bool p_wide = false) override {
+		if (p_type != Variant::OBJECT || p_hint != PROPERTY_HINT_RESOURCE_TYPE || p_hint_text != "Curve") {
+			return false;
+		}
+		add_property_editor(p_path, memnew(EditorPropertyMaterialCurve(p_object, p_path)));
+		return true;
+	}
+};
+
+#endif
+
 CurveEditorPlugin::CurveEditorPlugin() {
 	Ref<EditorInspectorPluginCurve> plugin;
 	plugin.instantiate();
 	add_inspector_plugin(plugin);
+
+#if !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)
+	Ref<EditorInspectorPluginMaterialCurve> material_plugin;
+	material_plugin.instantiate();
+	add_inspector_plugin(material_plugin);
+#endif
 
 	EditorInterface::get_singleton()->get_resource_previewer()->add_preview_generator(memnew(CurvePreviewGenerator));
 }

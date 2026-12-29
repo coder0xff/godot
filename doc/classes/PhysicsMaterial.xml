@@ -8,7 +8,7 @@
 		Optional Fields scalars start unset. Call the corresponding [code]has_...()[/code] method to distinguish an unset value from an explicitly assigned zero, and [code]clear_...()[/code] to return to inheritance. Inspector checkboxes expose the same flags. Scalar getters return the dormant stored value while unset, not the effective project default.
 		With Fields, unset properties inherit from the complete material at project setting [code]physics/3d/fields/default_material[/code]. Steel is the shipped default, at [code]res://addons/fields/materials/presets/steel.tres[/code]. A body without an override uses that same default. Fields freezes one complete snapshot when its physics server initializes ([code]init_ext[/code]); changes to the default resource or setting take effect at the next start, and resource edits warn once. An incomplete or contradictory default is refused with an error naming the setting; there is no hard-coded fallback material.
 		Fields bodies with a local shape extent over 16 m are not voxel bodies yet. They remain in rigid-body simulation without thermal simulation and receive a warning once per body lifetime.
-		The mechanical curves describe values against temperature in kelvins. Heat capacities, density, conductivity and emissivity are constants. Resistivity is an affine temperature fit.
+		The mechanical curves describe values against temperature in kelvins. In the inspector, a curve with one point can be edited as a constant. Heat capacities, density, conductivity and emissivity are constants. Resistivity is an affine temperature fit.
 		Fields validates an assignment or changed resource before accepting its revision. On refusal, the node keeps the user's resource, while simulation retains its last accepted revision; [method PhysicsServer3D.body_get_material] reads the simulated material. Native servers that do not opt in ignore these additional properties.
 	</description>
 	<tutorials>
@@ -16,39 +16,57 @@
 	<methods>
 		<method name="clear_density">
 			<return type="void" />
-			<description>Unsets [member density], restoring inheritance from the project default material.</description>
+			<description>
+				Unsets [member density], restoring inheritance from the project default material.
+			</description>
 		</method>
 		<method name="clear_emissivity">
 			<return type="void" />
-			<description>Unsets [member emissivity], restoring inheritance from the project default material.</description>
+			<description>
+				Unsets [member emissivity], restoring inheritance from the project default material.
+			</description>
 		</method>
 		<method name="clear_latent_heat">
 			<return type="void" />
-			<description>Unsets [member latent_heat], restoring inheritance from the project default material.</description>
+			<description>
+				Unsets [member latent_heat], restoring inheritance from the project default material.
+			</description>
 		</method>
 		<method name="clear_liquid_specific_heat">
 			<return type="void" />
-			<description>Unsets [member liquid_specific_heat], restoring inheritance from the project default material.</description>
+			<description>
+				Unsets [member liquid_specific_heat], restoring inheritance from the project default material.
+			</description>
 		</method>
 		<method name="clear_melting_temperature">
 			<return type="void" />
-			<description>Unsets [member melting_temperature], restoring inheritance from the project default material.</description>
+			<description>
+				Unsets [member melting_temperature], restoring inheritance from the project default material.
+			</description>
 		</method>
 		<method name="clear_resistivity">
 			<return type="void" />
-			<description>Unsets [member resistivity], restoring inheritance from the project default material.</description>
+			<description>
+				Unsets [member resistivity], restoring inheritance from the project default material.
+			</description>
 		</method>
 		<method name="clear_resistivity_temperature_coefficient">
 			<return type="void" />
-			<description>Unsets [member resistivity_temperature_coefficient], restoring inheritance from the project default material.</description>
+			<description>
+				Unsets [member resistivity_temperature_coefficient], restoring inheritance from the project default material.
+			</description>
 		</method>
 		<method name="clear_specific_heat">
 			<return type="void" />
-			<description>Unsets [member specific_heat], restoring inheritance from the project default material.</description>
+			<description>
+				Unsets [member specific_heat], restoring inheritance from the project default material.
+			</description>
 		</method>
 		<method name="clear_thermal_conductivity">
 			<return type="void" />
-			<description>Unsets [member thermal_conductivity], restoring inheritance from the project default material.</description>
+			<description>
+				Unsets [member thermal_conductivity], restoring inheritance from the project default material.
+			</description>
 		</method>
 		<method name="clear_volume_stiffness_factor">
 			<return type="void" />
@@ -118,39 +136,57 @@
 		</method>
 		<method name="has_density">
 			<return type="bool" />
-			<description>Returns whether [member density] is explicitly set rather than inherited.</description>
+			<description>
+				Returns whether [member density] is explicitly set rather than inherited.
+			</description>
 		</method>
 		<method name="has_emissivity">
 			<return type="bool" />
-			<description>Returns whether [member emissivity] is explicitly set rather than inherited.</description>
+			<description>
+				Returns whether [member emissivity] is explicitly set rather than inherited.
+			</description>
 		</method>
 		<method name="has_latent_heat">
 			<return type="bool" />
-			<description>Returns whether [member latent_heat] is explicitly set rather than inherited.</description>
+			<description>
+				Returns whether [member latent_heat] is explicitly set rather than inherited.
+			</description>
 		</method>
 		<method name="has_liquid_specific_heat">
 			<return type="bool" />
-			<description>Returns whether [member liquid_specific_heat] is explicitly set rather than inherited.</description>
+			<description>
+				Returns whether [member liquid_specific_heat] is explicitly set rather than inherited.
+			</description>
 		</method>
 		<method name="has_melting_temperature">
 			<return type="bool" />
-			<description>Returns whether [member melting_temperature] is explicitly set rather than inherited.</description>
+			<description>
+				Returns whether [member melting_temperature] is explicitly set rather than inherited.
+			</description>
 		</method>
 		<method name="has_resistivity">
 			<return type="bool" />
-			<description>Returns whether [member resistivity] is explicitly set rather than inherited.</description>
+			<description>
+				Returns whether [member resistivity] is explicitly set rather than inherited.
+			</description>
 		</method>
 		<method name="has_resistivity_temperature_coefficient">
 			<return type="bool" />
-			<description>Returns whether [member resistivity_temperature_coefficient] is explicitly set rather than inherited.</description>
+			<description>
+				Returns whether [member resistivity_temperature_coefficient] is explicitly set rather than inherited.
+			</description>
 		</method>
 		<method name="has_specific_heat">
 			<return type="bool" />
-			<description>Returns whether [member specific_heat] is explicitly set rather than inherited.</description>
+			<description>
+				Returns whether [member specific_heat] is explicitly set rather than inherited.
+			</description>
 		</method>
 		<method name="has_thermal_conductivity">
 			<return type="bool" />
-			<description>Returns whether [member thermal_conductivity] is explicitly set rather than inherited.</description>
+			<description>
+				Returns whether [member thermal_conductivity] is explicitly set rather than inherited.
+			</description>
 		</method>
 		<method name="has_volume_stiffness_factor" qualifiers="const">
 			<return type="bool" />
@@ -161,47 +197,65 @@
 		<method name="set_density">
 			<return type="void" />
 			<param index="0" name="density" type="float" />
-			<description>Explicitly sets [member density]. Admission validation is performed by the selected server.</description>
+			<description>
+				Explicitly sets [member density]. Admission validation is performed by the selected server.
+			</description>
 		</method>
 		<method name="set_emissivity">
 			<return type="void" />
 			<param index="0" name="emissivity" type="float" />
-			<description>Explicitly sets [member emissivity]. Admission validation is performed by the selected server.</description>
+			<description>
+				Explicitly sets [member emissivity]. Admission validation is performed by the selected server.
+			</description>
 		</method>
 		<method name="set_latent_heat">
 			<return type="void" />
 			<param index="0" name="latent_heat" type="float" />
-			<description>Explicitly sets [member latent_heat]. Admission validation is performed by the selected server.</description>
+			<description>
+				Explicitly sets [member latent_heat]. Admission validation is performed by the selected server.
+			</description>
 		</method>
 		<method name="set_liquid_specific_heat">
 			<return type="void" />
 			<param index="0" name="liquid_specific_heat" type="float" />
-			<description>Explicitly sets [member liquid_specific_heat]. Admission validation is performed by the selected server.</description>
+			<description>
+				Explicitly sets [member liquid_specific_heat]. Admission validation is performed by the selected server.
+			</description>
 		</method>
 		<method name="set_melting_temperature">
 			<return type="void" />
 			<param index="0" name="melting_temperature" type="float" />
-			<description>Explicitly sets [member melting_temperature]. Admission validation is performed by the selected server.</description>
+			<description>
+				Explicitly sets [member melting_temperature]. Admission validation is performed by the selected server.
+			</description>
 		</method>
 		<method name="set_resistivity">
 			<return type="void" />
 			<param index="0" name="resistivity" type="float" />
-			<description>Explicitly sets [member resistivity]. Admission validation is performed by the selected server.</description>
+			<description>
+				Explicitly sets [member resistivity]. Admission validation is performed by the selected server.
+			</description>
 		</method>
 		<method name="set_resistivity_temperature_coefficient">
 			<return type="void" />
 			<param index="0" name="resistivity_temperature_coefficient" type="float" />
-			<description>Explicitly sets [member resistivity_temperature_coefficient]. Admission validation is performed by the selected server.</description>
+			<description>
+				Explicitly sets [member resistivity_temperature_coefficient]. Admission validation is performed by the selected server.
+			</description>
 		</method>
 		<method name="set_specific_heat">
 			<return type="void" />
 			<param index="0" name="specific_heat" type="float" />
-			<description>Explicitly sets [member specific_heat]. Admission validation is performed by the selected server.</description>
+			<description>
+				Explicitly sets [member specific_heat]. Admission validation is performed by the selected server.
+			</description>
 		</method>
 		<method name="set_thermal_conductivity">
 			<return type="void" />
 			<param index="0" name="thermal_conductivity" type="float" />
-			<description>Explicitly sets [member thermal_conductivity]. Admission validation is performed by the selected server.</description>
+			<description>
+				Explicitly sets [member thermal_conductivity]. Admission validation is performed by the selected server.
+			</description>
 		</method>
 		<method name="set_volume_stiffness_factor">
 			<return type="void" />
@@ -222,28 +276,48 @@
 		<member name="damping" type="Curve" setter="set_damping" getter="get_damping">
 			Mechanical damping in pascal-seconds as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
 		</member>
-		<member name="density" type="Variant" setter="_set_density" getter="_get_density" default="0.0">Assigned density. Mechanical mass overrides do not change this thermal/electrical material density. Unit: kg/m³. Unset initially; use [method has_density] and [method clear_density].</member>
-		<member name="emissivity" type="Variant" setter="_set_emissivity" getter="_get_emissivity" default="0.0">Constant opaque grey-body hemispherical emissivity between [code]0[/code] and [code]1[/code]. Unit: dimensionless. Unset initially; use [method has_emissivity] and [method clear_emissivity].</member>
+		<member name="density" type="Variant" setter="_set_density" getter="_get_density" default="0.0">
+			Assigned density. Mechanical mass overrides do not change this thermal/electrical material density. Unit: kg/m³. Unset initially; use [method has_density] and [method clear_density].
+		</member>
+		<member name="emissivity" type="Variant" setter="_set_emissivity" getter="_get_emissivity" default="0.0">
+			Constant opaque grey-body hemispherical emissivity between [code]0[/code] and [code]1[/code]. Unit: dimensionless. Unset initially; use [method has_emissivity] and [method clear_emissivity].
+		</member>
 		<member name="friction" type="float" setter="set_friction" getter="get_friction" default="1.0">
 			The body's friction. Values range from [code]0[/code] (frictionless) to [code]1[/code] (maximum friction).
 		</member>
 		<member name="hardening_modulus" type="Curve" setter="set_hardening_modulus" getter="get_hardening_modulus">
 			Hardening modulus in pascals as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
 		</member>
-		<member name="latent_heat" type="Variant" setter="_set_latent_heat" getter="_get_latent_heat" default="0.0">Latent heat. Zero gives a zero-width enthalpy plateau. Unit: J/kg. Unset initially; use [method has_latent_heat] and [method clear_latent_heat].</member>
-		<member name="liquid_specific_heat" type="Variant" setter="_set_liquid_specific_heat" getter="_get_liquid_specific_heat" default="0.0">Constant liquid specific heat. Unit: J/(kg K). Unset initially; use [method has_liquid_specific_heat] and [method clear_liquid_specific_heat].</member>
-		<member name="material_revision" type="int" getter="get_material_revision">Read-only content revision, advanced before the changed signal, including edits to the mechanical curves. It is not serialized and is not a physical quantity.</member>
-		<member name="melting_temperature" type="Variant" setter="_set_melting_temperature" getter="_get_melting_temperature" default="0.0">Absolute melting temperature, used with the heat capacities and latent heat to derive enthalpy. Unit: K. Unset initially; use [method has_melting_temperature] and [method clear_melting_temperature].</member>
-		<member name="resistivity" type="Variant" setter="_set_resistivity" getter="_get_resistivity" default="0.0">Electrical resistivity at 293.15 K. Unit: Ω m. Unset initially; use [method has_resistivity] and [method clear_resistivity].</member>
-		<member name="resistivity_temperature_coefficient" type="Variant" setter="_set_resistivity_temperature_coefficient" getter="_get_resistivity_temperature_coefficient" default="0.0">Signed coefficient in resistivity(T) = resistivity * (1 + coefficient * (T - 293.15 K)). Unit: 1/K. Unset initially; use [method has_resistivity_temperature_coefficient] and [method clear_resistivity_temperature_coefficient].</member>
+		<member name="latent_heat" type="Variant" setter="_set_latent_heat" getter="_get_latent_heat" default="0.0">
+			Latent heat. Zero gives a zero-width enthalpy plateau. Unit: J/kg. Unset initially; use [method has_latent_heat] and [method clear_latent_heat].
+		</member>
+		<member name="liquid_specific_heat" type="Variant" setter="_set_liquid_specific_heat" getter="_get_liquid_specific_heat" default="0.0">
+			Constant liquid specific heat. Unit: J/(kg K). Unset initially; use [method has_liquid_specific_heat] and [method clear_liquid_specific_heat].
+		</member>
+		<member name="material_revision" type="int" setter="" getter="get_material_revision" default="1">
+			Read-only content revision, advanced before the changed signal, including edits to the mechanical curves. It is not serialized and is not a physical quantity.
+		</member>
+		<member name="melting_temperature" type="Variant" setter="_set_melting_temperature" getter="_get_melting_temperature" default="0.0">
+			Absolute melting temperature, used with the heat capacities and latent heat to derive enthalpy. Unit: K. Unset initially; use [method has_melting_temperature] and [method clear_melting_temperature].
+		</member>
+		<member name="resistivity" type="Variant" setter="_set_resistivity" getter="_get_resistivity" default="0.0">
+			Electrical resistivity at 293.15 K. Unit: Ω m. Unset initially; use [method has_resistivity] and [method clear_resistivity].
+		</member>
+		<member name="resistivity_temperature_coefficient" type="Variant" setter="_set_resistivity_temperature_coefficient" getter="_get_resistivity_temperature_coefficient" default="0.0">
+			Signed coefficient in resistivity(T) = resistivity * (1 + coefficient * (T - 293.15 K)). Unit: 1/K. Unset initially; use [method has_resistivity_temperature_coefficient] and [method clear_resistivity_temperature_coefficient].
+		</member>
 		<member name="rough" type="bool" setter="set_rough" getter="is_rough" default="false">
 			If [code]true[/code], the physics engine will use the friction of the object marked as "rough" when two objects collide. If [code]false[/code], the physics engine will use the lowest friction of all colliding objects instead. If [code]true[/code] for both colliding objects, the physics engine will use the highest friction.
 		</member>
-		<member name="specific_heat" type="Variant" setter="_set_specific_heat" getter="_get_specific_heat" default="0.0">Constant solid specific heat. Unit: J/(kg K). Unset initially; use [method has_specific_heat] and [method clear_specific_heat].</member>
+		<member name="specific_heat" type="Variant" setter="_set_specific_heat" getter="_get_specific_heat" default="0.0">
+			Constant solid specific heat. Unit: J/(kg K). Unset initially; use [method has_specific_heat] and [method clear_specific_heat].
+		</member>
 		<member name="stiffness" type="Curve" setter="set_stiffness" getter="get_stiffness">
 			Stiffness in pascals as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
 		</member>
-		<member name="thermal_conductivity" type="Variant" setter="_set_thermal_conductivity" getter="_get_thermal_conductivity" default="0.0">Constant thermal conductivity. Unit: W/(m K). Unset initially; use [method has_thermal_conductivity] and [method clear_thermal_conductivity].</member>
+		<member name="thermal_conductivity" type="Variant" setter="_set_thermal_conductivity" getter="_get_thermal_conductivity" default="0.0">
+			Constant thermal conductivity. Unit: W/(m K). Unset initially; use [method has_thermal_conductivity] and [method clear_thermal_conductivity].
+		</member>
 		<member name="ultimate_strength_in_compression" type="Curve" setter="set_ultimate_strength_in_compression" getter="get_ultimate_strength_in_compression">
 			Ultimate compressive strength in pascals as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
 		</member>

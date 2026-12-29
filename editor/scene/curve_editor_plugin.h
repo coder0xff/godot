@@ -35,6 +35,10 @@
 #include "editor/plugins/editor_plugin.h"
 #include "scene/resources/curve.h"
 
+namespace MaterialCurveEditor {
+Ref<Curve> with_constant(const Ref<Curve> &p_curve, real_t p_value);
+}
+
 class EditorSpinSlider;
 class MenuButton;
 class PopupMenu;

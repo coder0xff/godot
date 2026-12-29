@@ -45,6 +45,11 @@ TEST_FORCE_LINK(test_physics_material)
 #include "servers/physics_3d/physics_server_3d_extension.h"
 #include "tests/test_utils.h"
 
+#ifdef TOOLS_ENABLED
+#include "core/object/undo_redo.h"
+#include "editor/scene/curve_editor_plugin.h"
+#endif
+
 #include <iterator>
 #include <limits>
 
@@ -349,6 +354,34 @@ TEST_CASE("[Physics_material] A shared curve reports one change per connected sl
 	curve->set_point_value(0, 0.25);
 	CHECK(material->get_material_revision() == detached);
 }
+
+#ifdef TOOLS_ENABLED
+TEST_CASE("[Physics_material] Editing a constant curve is undoable as a resource assignment") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	const Ref<Curve> original = MaterialCurveEditor::with_constant(Ref<Curve>(), 4e9);
+	CHECK(original->get_point_count() == 1);
+	CHECK(original->get_point_position(0) == Vector2(293.0, 4e9));
+	CHECK(original->get_min_domain() == 0.0);
+	CHECK(original->get_max_domain() == 3000.0);
+	CHECK(original->get_max_value() >= 4e9);
+	material->set_stiffness(original);
+
+	const Ref<Curve> replacement = MaterialCurveEditor::with_constant(original, 5e9);
+	CHECK(replacement != original);
+	CHECK(replacement->sample(800.0) == real_t(5e9));
+	CHECK(original->sample(800.0) == real_t(4e9));
+
+	UndoRedo history;
+	history.create_action("Set constant stiffness");
+	history.add_do_property(material.ptr(), "stiffness", replacement);
+	history.add_undo_property(material.ptr(), "stiffness", original);
+	history.commit_action();
+	CHECK(material->get_stiffness() == replacement);
+	CHECK(history.undo());
+	CHECK(material->get_stiffness() == original);
+}
+#endif // TOOLS_ENABLED
 
 TEST_CASE("[Physics_material] Native and optional extension servers keep the legacy default") {
 	Ref<PhysicsMaterial> material;
