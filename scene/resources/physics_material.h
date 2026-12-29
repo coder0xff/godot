@@ -64,17 +64,29 @@ class PhysicsMaterial : public Resource {
 	void _set_fields_set_flags(int64_t p_flags);
 	int64_t _get_fields_set_flags() const { return fields_set_flags; }
 	void _set_density(const Variant &p_value);
+	Variant _get_density() const { return get_density(); }
 	void _set_specific_heat(const Variant &p_value);
+	Variant _get_specific_heat() const { return get_specific_heat(); }
 	void _set_thermal_conductivity(const Variant &p_value);
+	Variant _get_thermal_conductivity() const { return get_thermal_conductivity(); }
 	void _set_melting_temperature(const Variant &p_value);
+	Variant _get_melting_temperature() const { return get_melting_temperature(); }
 	void _set_latent_heat(const Variant &p_value);
+	Variant _get_latent_heat() const { return get_latent_heat(); }
 	void _set_liquid_specific_heat(const Variant &p_value);
+	Variant _get_liquid_specific_heat() const { return get_liquid_specific_heat(); }
 	void _set_resistivity(const Variant &p_value);
+	Variant _get_resistivity() const { return get_resistivity(); }
 	void _set_resistivity_temperature_coefficient(const Variant &p_value);
+	Variant _get_resistivity_temperature_coefficient() const { return get_resistivity_temperature_coefficient(); }
 	void _set_emissivity(const Variant &p_value);
+	Variant _get_emissivity() const { return get_emissivity(); }
 	void _set_yield_enabled(const Variant &p_value);
+	Variant _get_yield_enabled() const { return is_yield_enabled(); }
 	void _set_yield_stress(const Variant &p_value);
+	Variant _get_yield_stress() const { return get_yield_stress(); }
 	void _set_yield_curve(const Variant &p_value);
+	Variant _get_yield_curve() const { return get_yield_curve(); }
 
 protected:
 	static void _bind_methods();
