@@ -181,6 +181,7 @@ TEST_CASE("[PhysicsServer3D][Body events] All listener methods forward their typ
 }
 
 static void check_unavailable(PhysicsServer3D &p_server) {
+	CHECK_FALSE(p_server.has_body_events());
 	const RID rid = RID::from_uint64(1);
 	CHECK(p_server.body_set_event_listener(rid, Ref<PhysicsBodyEventListener3D>()) == ERR_UNAVAILABLE);
 	CHECK(p_server.body_claim(rid) == ERR_UNAVAILABLE);
@@ -227,6 +228,7 @@ TEST_CASE("[PhysicsServer3D][Body events] Optional calls reach the extension wit
 
 	PhysicsServer3DWrapMT server(backend, threaded);
 	server.init();
+	CHECK(server.has_body_events());
 	Ref<PhysicsBodyEventListener3D> listener;
 	listener.instantiate();
 	const RID body = RID::from_uint64(10);
@@ -251,6 +253,31 @@ TEST_CASE("[PhysicsServer3D][Body events] Optional calls reach the extension wit
 	check_call(*recorder, 6, "_mesh_get_surface_sources", { mesh }, !threaded);
 	check_call(*recorder, 7, "_body_set_event_listener", { body, Ref<PhysicsBodyEventListener3D>() }, !threaded);
 }
+
+#ifdef THREADS_ENABLED
+class NoBodyEventsServer : public PhysicsServer3DDummy {
+public:
+	int listener_calls = 0;
+
+	RID body_create() override { return RID::from_uint64(11); }
+
+	Error body_set_event_listener(RID p_body, const Ref<PhysicsBodyEventListener3D> &p_listener) override {
+		++listener_calls;
+		return ERR_UNAVAILABLE;
+	}
+};
+
+TEST_CASE("[PhysicsServer3D][Body events] A threaded backend without events receives no listener registration") {
+	NoBodyEventsServer *backend = memnew(NoBodyEventsServer);
+	PhysicsServer3DWrapMT server(backend, true);
+	server.init();
+	CHECK_FALSE(server.has_body_events());
+	RigidBody3D *body = memnew(RigidBody3D);
+	memdelete(body);
+	server.finish();
+	CHECK(backend->listener_calls == 0);
+}
+#endif // THREADS_ENABLED
 
 class ComputedNodeServer : public PhysicsServer3DDummy {
 public:
@@ -1424,6 +1451,8 @@ public:
 		set_active(true);
 	}
 	~NativeSplitServer() { finish(); }
+
+	bool has_body_events() const override { return true; }
 
 	Error body_claim(RID p_body) override {
 		if (p_body.is_null() || p_body != available_piece) {

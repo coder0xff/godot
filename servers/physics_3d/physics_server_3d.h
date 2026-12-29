@@ -204,6 +204,7 @@ public:
 	virtual Error body_set_material(RID p_body, const Ref<Resource> &p_material) { return ERR_UNAVAILABLE; }
 	virtual Ref<Resource> body_get_material(RID p_body) const { return Ref<Resource>(); }
 
+	virtual bool has_body_events() const { return false; }
 	virtual Error body_set_event_listener(RID p_body, const Ref<PhysicsBodyEventListener3D> &p_listener) { return ERR_UNAVAILABLE; }
 	virtual Error body_claim(RID p_body) { return ERR_UNAVAILABLE; }
 	virtual Error shape_claim(RID p_shape) { return ERR_UNAVAILABLE; }

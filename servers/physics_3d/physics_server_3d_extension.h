@@ -343,6 +343,7 @@ public:
 	}
 
 	GDVIRTUAL2R(Error, _body_set_event_listener, RID, Ref<PhysicsBodyEventListener3D>)
+	virtual bool has_body_events() const override { return GDVIRTUAL_IS_OVERRIDDEN(_body_set_event_listener); }
 	virtual Error body_set_event_listener(RID p_body, const Ref<PhysicsBodyEventListener3D> &p_listener) override {
 		Error result = ERR_UNAVAILABLE;
 		GDVIRTUAL_CALL(_body_set_event_listener, p_body, p_listener, result);

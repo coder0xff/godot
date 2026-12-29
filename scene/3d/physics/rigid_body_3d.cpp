@@ -933,8 +933,11 @@ RigidBody3D::RigidBody3D(WithoutBody) {
 
 RigidBody3D::RigidBody3D() :
 		PhysicsBody3D(PS3DE::BODY_MODE_RIGID) {
-	PhysicsServer3D::get_singleton()->body_set_state_sync_callback(get_rid(), callable_mp(this, &RigidBody3D::_body_state_changed));
-	PhysicsServer3D::get_singleton()->body_set_event_listener(get_rid(), _create_body_event_listener(get_instance_id()));
+	PhysicsServer3D *server = PhysicsServer3D::get_singleton();
+	server->body_set_state_sync_callback(get_rid(), callable_mp(this, &RigidBody3D::_body_state_changed));
+	if (server->has_body_events()) {
+		server->body_set_event_listener(get_rid(), _create_body_event_listener(get_instance_id()));
+	}
 }
 
 RigidBody3D::~RigidBody3D() {

@@ -219,6 +219,9 @@ public:
 	FUNC2R(Error, body_set_material, RID, const Ref<Resource> &);
 	FUNC1RC(Ref<Resource>, body_get_material, RID);
 
+	bool has_body_events() const override {
+		return physics_server_3d->has_body_events();
+	}
 	FUNC2R(Error, body_set_event_listener, RID, const Ref<PhysicsBodyEventListener3D> &);
 	FUNC1R(Error, body_claim, RID);
 	FUNC1R(Error, shape_claim, RID);
