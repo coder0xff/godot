@@ -5,6 +5,7 @@
 	</brief_description>
 	<description>
 		Created by a [RigidBody3D] when the physics server reports a computed shape. The node owns any newly claimed physics RID it represents.
+		When this node takes the place of an authored [CollisionShape3D], the engine frees the authored node and moves its children to this node. Scripts that held a reference to the authored node should look up the replacement child after [signal RigidBody3D.split].
 	</description>
 	<tutorials>
 	</tutorials>

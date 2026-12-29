@@ -67,7 +67,58 @@ struct SplitMeshNotice {
 struct OldSplitMesh {
 	ObjectID node;
 	Ref<Mesh> authored;
-	Ref<Material> material;
+	Ref<Material> material_override;
+	Ref<Material> material_overlay;
+	bool visible = true;
+	uint32_t layers = 1;
+	GeometryInstance3D::ShadowCastingSetting cast_shadow = GeometryInstance3D::SHADOW_CASTING_SETTING_ON;
+	GeometryInstance3D::GIMode gi_mode = GeometryInstance3D::GI_MODE_STATIC;
+	float transparency = 0.0f;
+	float visibility_range_begin = 0.0f;
+	float visibility_range_end = 0.0f;
+	float visibility_range_begin_margin = 0.0f;
+	float visibility_range_end_margin = 0.0f;
+	GeometryInstance3D::VisibilityRangeFadeMode visibility_range_fade_mode = GeometryInstance3D::VISIBILITY_RANGE_FADE_DISABLED;
+	float sorting_offset = 0.0f;
+	float extra_cull_margin = 0.0f;
+
+	OldSplitMesh() = default;
+	OldSplitMesh(const GeometryInstance3D &p_source, const Ref<Mesh> &p_authored, const Ref<Material> &p_material_override) :
+			node(p_source.get_instance_id()),
+			authored(p_authored),
+			material_override(p_material_override),
+			material_overlay(p_source.get_material_overlay()),
+			visible(p_source.is_visible()),
+			layers(p_source.get_layer_mask()),
+			cast_shadow(p_source.get_cast_shadows_setting()),
+			gi_mode(p_source.get_gi_mode()),
+			transparency(p_source.get_transparency()),
+			visibility_range_begin(p_source.get_visibility_range_begin()),
+			visibility_range_end(p_source.get_visibility_range_end()),
+			visibility_range_begin_margin(p_source.get_visibility_range_begin_margin()),
+			visibility_range_end_margin(p_source.get_visibility_range_end_margin()),
+			visibility_range_fade_mode(p_source.get_visibility_range_fade_mode()),
+			sorting_offset(p_source.get_sorting_offset()),
+			extra_cull_margin(p_source.get_extra_cull_margin()) {}
+
+	void apply_look(GeometryInstance3D &p_target) const {
+		p_target.set_visible(visible);
+		p_target.set_layer_mask(layers);
+		p_target.set_cast_shadows_setting(cast_shadow);
+		p_target.set_gi_mode(gi_mode);
+		p_target.set_transparency(transparency);
+		p_target.set_visibility_range_begin(visibility_range_begin);
+		p_target.set_visibility_range_end(visibility_range_end);
+		p_target.set_visibility_range_begin_margin(visibility_range_begin_margin);
+		p_target.set_visibility_range_end_margin(visibility_range_end_margin);
+		p_target.set_visibility_range_fade_mode(visibility_range_fade_mode);
+		p_target.set_sorting_offset(sorting_offset);
+		p_target.set_extra_cull_margin(extra_cull_margin);
+		p_target.set_material_overlay(material_overlay);
+		if (material_override.is_valid()) {
+			p_target.set_material_override(material_override);
+		}
+	}
 };
 
 struct SplitPieceNotice {
@@ -209,12 +260,15 @@ Vector<OldSplitMesh> RigidBody3DEventListener::_collect_meshes(const RigidBody3D
 	for (int i = 0; i < p_body.get_child_count(); i++) {
 		Node *child = p_body.get_child(i);
 		if (const ComputedMesh3D *computed = Object::cast_to<ComputedMesh3D>(child)) {
-			result.push_back({ child->get_instance_id(), computed->get_authored_mesh(), computed->get_material_override() });
+			result.push_back(OldSplitMesh(*computed, computed->get_authored_mesh(), computed->get_material_override()));
 		} else if (const MeshInstance3D *mesh = Object::cast_to<MeshInstance3D>(child)) {
 			const Ref<Mesh> authored = mesh->get_mesh();
 			if (authored.is_valid()) {
-				const Ref<Material> material = authored->get_surface_count() > 0 ? mesh->get_active_material(0) : mesh->get_material_override();
-				result.push_back({ child->get_instance_id(), authored, material });
+				Ref<Material> material = mesh->get_material_override();
+				if (material.is_null() && authored->get_surface_count() > 0) {
+					material = mesh->get_active_material(0);
+				}
+				result.push_back(OldSplitMesh(*mesh, authored, material));
 			}
 		}
 	}
@@ -358,31 +412,107 @@ void RigidBody3DEventListener::_delete_orphan(ObjectID p_node_id) {
 }
 
 void RigidBody3DEventListener::_replace_child(ObjectID p_body_id, ObjectID p_old_id, ObjectID p_new_id) {
+	struct Child {
+		ObjectID node;
+		ObjectID owner;
+		Transform3D transform;
+		bool adjust_transform = false;
+	};
+
 	RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(p_body_id);
 	Node *old = ObjectDB::get_instance<Node>(p_old_id);
+	Node *node = ObjectDB::get_instance<Node>(p_new_id);
+	ERR_FAIL_NULL(node);
 	StringName name;
+	ObjectID owner_id;
 	int index = -1;
+	LocalVector<Child> children;
 	if (body && old && old->get_parent() == body) {
 		name = old->get_name();
 		index = old->get_index();
+		if (const Node *owner = old->get_owner()) {
+			owner_id = owner->get_instance_id();
+		}
+		const Node3D *old_mesh = Object::cast_to<ComputedMesh3D>(node) ? Object::cast_to<Node3D>(old) : nullptr;
+		Transform3D mesh_transform;
+		if (old_mesh) {
+			mesh_transform = old_mesh->get_transform();
+			if (old_mesh->is_inside_tree() && old_mesh->is_set_as_top_level()) {
+				mesh_transform = body->get_global_transform().affine_inverse() * old_mesh->get_global_transform();
+			}
+		}
+		for (int i = 0; i < old->get_child_count(); i++) {
+			Node *child = old->get_child(i);
+			Child saved;
+			saved.node = child->get_instance_id();
+			if (const Node *owner = child->get_owner()) {
+				saved.owner = owner == old ? p_new_id : owner->get_instance_id();
+			}
+			if (const Node3D *spatial = Object::cast_to<Node3D>(child); old_mesh && spatial && !spatial->is_set_as_top_level()) {
+				saved.transform = mesh_transform * spatial->get_transform();
+				saved.adjust_transform = true;
+			}
+			children.push_back(saved);
+		}
 		body->remove_child(old);
+		old = ObjectDB::get_instance<Node>(p_old_id);
+		if (old && old->get_parent() && old->get_parent()->get_instance_id() == p_body_id) {
+			_delete_orphan(p_new_id);
+			return;
+		}
+		node = ObjectDB::get_instance<Node>(p_new_id);
+		if (node) {
+			node->set_name(name);
+		}
+	}
+
+	for (const Child &saved : children) {
+		old = ObjectDB::get_instance<Node>(p_old_id);
+		node = ObjectDB::get_instance<Node>(p_new_id);
+		Node *child = ObjectDB::get_instance<Node>(saved.node);
+		if (!node || !old || old->get_parent() || !child || child->get_parent() != old) {
+			continue;
+		}
+		old->remove_child(child);
+		child = ObjectDB::get_instance<Node>(saved.node);
+		if (saved.adjust_transform && child && !child->get_parent()) {
+			Object::cast_to<Node3D>(child)->set_transform(saved.transform);
+		}
+		child = ObjectDB::get_instance<Node>(saved.node);
+		node = ObjectDB::get_instance<Node>(p_new_id);
+		if (child && !child->get_parent() && node) {
+			node->add_child(child);
+		}
+		_delete_orphan(saved.node);
+	}
+	if (index >= 0) {
 		_delete_orphan(p_old_id);
 	}
 
 	body = ObjectDB::get_instance<RigidBody3D>(p_body_id);
-	Node *node = ObjectDB::get_instance<Node>(p_new_id);
+	node = ObjectDB::get_instance<Node>(p_new_id);
 	if (!body || !node) {
 		_delete_orphan(p_new_id);
 		return;
-	}
-	if (index >= 0) {
-		node->set_name(name);
 	}
 	body->add_child(node);
 	body = ObjectDB::get_instance<RigidBody3D>(p_body_id);
 	node = ObjectDB::get_instance<Node>(p_new_id);
 	if (body && node && node->get_parent() == body && index >= 0 && index < body->get_child_count()) {
 		body->move_child(node, index);
+	}
+
+	node = ObjectDB::get_instance<Node>(p_new_id);
+	Node *owner = ObjectDB::get_instance<Node>(owner_id);
+	if (node && owner && owner->is_ancestor_of(node)) {
+		node->set_owner(owner);
+	}
+	for (const Child &saved : children) {
+		Node *child = ObjectDB::get_instance<Node>(saved.node);
+		owner = ObjectDB::get_instance<Node>(saved.owner);
+		if (child && owner && owner->is_ancestor_of(child)) {
+			child->set_owner(owner);
+		}
 	}
 	_delete_orphan(p_new_id);
 }
@@ -447,7 +577,9 @@ void RigidBody3DEventListener::_add_mesh(ObjectID p_piece_id, const OldSplitMesh
 	}
 	ComputedMesh3D *mesh = memnew(ComputedMesh3D(p_old.authored, r_mesh.rid));
 	r_mesh.claimed = false;
-	mesh->set_material_override(p_old.material);
+	if (p_old.node.is_valid()) {
+		p_old.apply_look(*mesh);
+	}
 	const ObjectID mesh_id = mesh->get_instance_id();
 	_replace_child(p_piece_id, p_replace ? p_old.node : ObjectID(), mesh_id);
 	mesh = ObjectDB::get_instance<ComputedMesh3D>(mesh_id);

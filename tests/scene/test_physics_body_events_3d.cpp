@@ -55,6 +55,7 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "scene/resources/3d/box_shape_3d.h"
+#include "scene/resources/3d/primitive_meshes.h"
 #include "scene/resources/3d/world_3d.h"
 #include "scene/resources/packed_scene.h"
 #include "scene/resources/physics_material.h"
@@ -64,6 +65,7 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "servers/physics_3d/physics_server_3d_dummy.h"
 #include "servers/physics_3d/physics_server_3d_extension.h"
 #include "servers/physics_3d/physics_server_3d_wrap_mt.h"
+#include "servers/rendering/renderer_scene_cull.h"
 
 #ifdef MODULE_GDSCRIPT_ENABLED
 #include "modules/gdscript/gdscript.h"
@@ -188,7 +190,6 @@ static void check_unavailable(PhysicsServer3D &p_server) {
 	CHECK(p_server.shape_claim(rid) == ERR_UNAVAILABLE);
 	CHECK(p_server.mesh_claim(rid) == ERR_UNAVAILABLE);
 	CHECK(p_server.mesh_set_instance(rid, RID()) == ERR_UNAVAILABLE);
-	CHECK(p_server.mesh_get_surface_sources(rid).is_empty());
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] Native and extension servers may omit the new calls") {
@@ -223,8 +224,6 @@ TEST_CASE("[PhysicsServer3D][Body events] Optional calls reach the extension wit
 	recorder->returns.insert("_shape_claim", int(ERR_INVALID_PARAMETER));
 	recorder->returns.insert("_mesh_claim", int(OK));
 	recorder->returns.insert("_mesh_set_instance", int(OK));
-	const PackedStringArray sources = { "outside", "fresh" };
-	recorder->returns.insert("_mesh_get_surface_sources", sources);
 
 	PhysicsServer3DWrapMT server(backend, threaded);
 	server.init();
@@ -240,18 +239,16 @@ TEST_CASE("[PhysicsServer3D][Body events] Optional calls reach the extension wit
 	CHECK(server.shape_claim(shape) == ERR_INVALID_PARAMETER);
 	CHECK(server.mesh_claim(mesh) == OK);
 	CHECK(server.mesh_set_instance(mesh, instance) == OK);
-	CHECK(server.mesh_get_surface_sources(mesh) == sources);
 	CHECK(server.body_set_event_listener(body, Ref<PhysicsBodyEventListener3D>()) == OK);
 	server.finish();
 
-	CHECK(recorder->calls.size() == 9);
+	CHECK(recorder->calls.size() == 8);
 	check_call(*recorder, 1, "_body_set_event_listener", { body, listener }, !threaded);
 	check_call(*recorder, 2, "_body_claim", { body }, !threaded);
 	check_call(*recorder, 3, "_shape_claim", { shape }, !threaded);
 	check_call(*recorder, 4, "_mesh_claim", { mesh }, !threaded);
 	check_call(*recorder, 5, "_mesh_set_instance", { mesh, instance }, !threaded);
-	check_call(*recorder, 6, "_mesh_get_surface_sources", { mesh }, !threaded);
-	check_call(*recorder, 7, "_body_set_event_listener", { body, Ref<PhysicsBodyEventListener3D>() }, !threaded);
+	check_call(*recorder, 6, "_body_set_event_listener", { body, Ref<PhysicsBodyEventListener3D>() }, !threaded);
 }
 
 #ifdef THREADS_ENABLED
@@ -289,7 +286,6 @@ public:
 	Vector<RID> shape_slots;
 	Vector<RID> freed;
 	HashSet<RID> claimed;
-	PackedStringArray surface_sources;
 	RID mesh_instance;
 	Vector<RID> instance_changes;
 	bool freed_while_bound = false;
@@ -335,9 +331,6 @@ public:
 		mesh_instance = p_instance;
 		instance_changes.push_back(p_instance);
 		return OK;
-	}
-	PackedStringArray mesh_get_surface_sources(RID p_mesh) const override {
-		return p_mesh == mesh_rid && claimed.has(p_mesh) ? surface_sources : PackedStringArray();
 	}
 	void free_rid(RID p_rid) override {
 		if (p_rid == mesh_rid && mesh_instance.is_valid()) {
@@ -447,7 +440,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A computed owner follows server slot c
 	CHECK(server.shape_claims == 1);
 }
 
-TEST_CASE("[PhysicsServer3D][Body events] A computed mesh keeps its instance across content changes") {
+TEST_CASE("[PhysicsServer3D][Body events] A computed mesh releases its instance binding before freeing its RID") {
 	bool parent_first = false;
 	SUBCASE("Parent first") {
 		parent_first = true;
@@ -464,20 +457,12 @@ TEST_CASE("[PhysicsServer3D][Body events] A computed mesh keeps its instance acr
 	memdelete(original);
 
 	CHECK(server.mesh_claim(server.mesh_rid) == OK);
-	server.surface_sources = PackedStringArray{ "outside" };
 	ComputedMesh3D *mesh = memnew(ComputedMesh3D(authored, server.mesh_rid));
 	parent->add_child(mesh);
 	CHECK(mesh->get_authored_mesh().ptr() == authored.ptr());
 	CHECK(mesh->draw_claimed_mesh() == OK);
 	const RID instance = mesh->get_instance();
 	CHECK(instance.is_valid());
-	CHECK(server.mesh_instance == instance);
-	CHECK(server.mesh_get_surface_sources(server.mesh_rid).size() == 1);
-
-	const PackedStringArray updated = { "outside", "fresh" };
-	server.surface_sources = updated;
-	CHECK(server.mesh_get_surface_sources(server.mesh_rid) == updated);
-	CHECK(mesh->draw_claimed_mesh() == OK);
 	CHECK(server.mesh_instance == instance);
 	CHECK(server.instance_changes.size() == 1);
 	CHECK(server.mesh_claims == 1);
@@ -603,6 +588,12 @@ public:
 	}
 };
 
+struct BareRigidBody {
+	static RigidBody3D *create() {
+		return memnew(RigidBody3D(RigidBody3D::WithoutBody{}));
+	}
+};
+
 TEST_CASE("[PhysicsServer3D][Body events] Adoption reads the piece and only registers it") {
 	bool with_scratch = false;
 	bool move_in_ready = false;
@@ -637,19 +628,18 @@ TEST_CASE("[PhysicsServer3D][Body events] Adoption reads the piece and only regi
 	if (with_scratch) {
 		recorder->returns.insert("_body_create", scratch);
 		node = memnew(RigidBody3D);
+	} else {
+		node = BareRigidBody::create();
 	}
 	recorder->calls.clear();
 	recorder->record_unimplemented = true;
 	CHECK(server.body_claim(recorder->piece) == OK);
 	Ref<PhysicsBodyEventListener3D> listener;
 	listener.instantiate();
-	if (with_scratch) {
-		CHECK(node->adopt_claimed_body(recorder->piece, *original, listener) == OK);
-	} else {
-		node = RigidBody3D::create_for_claimed_body(recorder->piece, *original, listener);
-	}
-	REQUIRE(node != nullptr);
-	if (node == nullptr) {
+	const Error adoption = node->adopt_claimed_body(recorder->piece, *original, listener);
+	CHECK(adoption == OK);
+	if (adoption != OK) {
+		memdelete(node);
 		return;
 	}
 	const Transform3D game_pose = Transform3D(Basis(), Vector3(5, 6, 7));
@@ -731,6 +721,8 @@ public:
 	Vector<RID> released;
 	Vector<RID> shape_claims;
 	Vector<RID> mesh_claims;
+	Ref<ArrayMesh> render_mesh;
+	RID mesh_instance;
 
 	SplitServerScript() {
 		for (const char *method : { "_box_shape_create", "_shape_set_data", "_shape_set_custom_solver_bias", "_shape_get_custom_solver_bias", "_body_add_shape", "_body_remove_shape", "_body_set_shape_transform", "_body_set_shape_disabled", "_body_get_shape_count", "_body_get_shape", "_body_get_shape_transform", "_shape_claim", "_mesh_claim", "_mesh_set_instance" }) {
@@ -788,6 +780,15 @@ public:
 			return int(OK);
 		} else if (p_method == "_mesh_set_instance") {
 			CHECK(outstanding.has(rid));
+			if (render_mesh.is_valid()) {
+				const RID instance = *p_args[1];
+				if (instance.is_valid()) {
+					RS::get_singleton()->instance_set_base(instance, render_mesh->get_rid());
+				} else if (mesh_instance.is_valid()) {
+					RS::get_singleton()->instance_set_base(mesh_instance, RID());
+				}
+				mesh_instance = instance;
+			}
 			return int(OK);
 		} else if (p_method == "_free_rid") {
 			listeners.erase(rid);
@@ -851,6 +852,106 @@ static void check_no_shape_replay(const SplitServerScript &p_server) {
 		CHECK(call.method != "_body_set_shape_transform");
 		CHECK(call.method != "_body_set_shape_disabled");
 	}
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] A computed piece keeps its source mesh look as surfaces are added") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	Ref<BoxMesh> authored;
+	authored.instantiate();
+
+	MeshInstance3D *first_mesh = memnew(MeshInstance3D);
+	first_mesh->set_mesh(authored);
+	source->add_child(first_mesh);
+
+	Ref<StandardMaterial3D> material;
+	material.instantiate();
+	Ref<StandardMaterial3D> overlay;
+	overlay.instantiate();
+	MeshInstance3D *selected_mesh = memnew(MeshInstance3D);
+	selected_mesh->set_mesh(authored);
+	selected_mesh->set_surface_override_material(0, material);
+	selected_mesh->set_material_overlay(overlay);
+	selected_mesh->set_visible(false);
+	selected_mesh->set_layer_mask(1 << 6);
+	selected_mesh->set_cast_shadows_setting(GeometryInstance3D::SHADOW_CASTING_SETTING_OFF);
+	selected_mesh->set_gi_mode(GeometryInstance3D::GI_MODE_DISABLED);
+	selected_mesh->set_transparency(0.25f);
+	selected_mesh->set_visibility_range_begin(4.0f);
+	selected_mesh->set_visibility_range_end(12.0f);
+	selected_mesh->set_visibility_range_begin_margin(1.0f);
+	selected_mesh->set_visibility_range_end_margin(2.0f);
+	selected_mesh->set_visibility_range_fade_mode(GeometryInstance3D::VISIBILITY_RANGE_FADE_SELF);
+	selected_mesh->set_sorting_offset(2.0f);
+	selected_mesh->set_extra_cull_margin(1.0f);
+	source->add_child(selected_mesh);
+
+	recorder->render_mesh.instantiate();
+	const Array surface = authored->surface_get_arrays(0);
+	recorder->render_mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, surface);
+
+	const RID body = source->get_rid();
+	const RID piece_rid = RID::from_uint64(1001);
+	const RID mesh_rid = RID::from_uint64(1002);
+	const Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, body, piece_rid);
+	recorder->offered.insert(mesh_rid);
+	listener->call("split_piece", body, piece_rid, 0.4);
+	listener->call("split_mesh", piece_rid, mesh_rid, 1);
+	listener->call("split_ended", body);
+
+	REQUIRE(parent->get_child_count() == 2);
+	RigidBody3D *piece = Object::cast_to<RigidBody3D>(parent->get_child(1));
+	REQUIRE(piece != nullptr);
+	REQUIRE(piece->get_child_count() == 1);
+	ComputedMesh3D *mesh = Object::cast_to<ComputedMesh3D>(piece->get_child(0));
+	REQUIRE(mesh != nullptr);
+	CHECK(source->get_child_count() == 2);
+	CHECK(mesh->get_authored_mesh() == authored);
+	CHECK_FALSE(mesh->is_visible());
+	CHECK(mesh->get_layer_mask() == selected_mesh->get_layer_mask());
+	CHECK(mesh->get_cast_shadows_setting() == selected_mesh->get_cast_shadows_setting());
+	CHECK(mesh->get_gi_mode() == selected_mesh->get_gi_mode());
+	CHECK(mesh->get_transparency() == selected_mesh->get_transparency());
+	CHECK(mesh->get_visibility_range_begin() == selected_mesh->get_visibility_range_begin());
+	CHECK(mesh->get_visibility_range_end() == selected_mesh->get_visibility_range_end());
+	CHECK(mesh->get_visibility_range_begin_margin() == selected_mesh->get_visibility_range_begin_margin());
+	CHECK(mesh->get_visibility_range_end_margin() == selected_mesh->get_visibility_range_end_margin());
+	CHECK(mesh->get_visibility_range_fade_mode() == selected_mesh->get_visibility_range_fade_mode());
+	CHECK(mesh->get_sorting_offset() == selected_mesh->get_sorting_offset());
+	CHECK(mesh->get_extra_cull_margin() == selected_mesh->get_extra_cull_margin());
+	CHECK(mesh->get_material_overlay() == overlay);
+	CHECK(selected_mesh->get_material_override().is_null());
+	CHECK(mesh->get_material_override() == material);
+
+	const RID instance = mesh->get_instance();
+	const RID render_mesh = recorder->render_mesh->get_rid();
+	RS::get_singleton()->sync();
+	const RendererSceneCull::Instance *render_instance = RendererSceneCull::singleton->instance_owner.get_or_null(instance);
+	REQUIRE(render_instance != nullptr);
+	CHECK(render_instance->base == render_mesh);
+	CHECK(render_instance->material_override == material->get_rid());
+	CHECK(RS::get_singleton()->mesh_get_surface_count(render_mesh) == 1);
+	int bindings = 0;
+	for (const RecordedCall &call : recorder->calls) {
+		if (call.method == "_mesh_set_instance") {
+			++bindings;
+		}
+	}
+	CHECK(bindings == 1);
+
+	recorder->calls.clear();
+	recorder->render_mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, surface);
+	RS::get_singleton()->sync();
+	CHECK(RS::get_singleton()->mesh_get_surface_count(render_mesh) == 2);
+	CHECK(render_instance->base == render_mesh);
+	CHECK(render_instance->material_override == material->get_rid());
+	CHECK(recorder->mesh_instance == instance);
+	CHECK(recorder->mesh_claims == Vector<RID>{ mesh_rid });
+	CHECK(recorder->calls.is_empty());
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] A keeper retains an unfamiliar shape without claiming it") {
@@ -1173,6 +1274,48 @@ TEST_CASE("[PhysicsServer3D][Body events] Invalid factory entries fall back to b
 	memdelete(off_tree_parent);
 }
 
+TEST_CASE("[PhysicsServer3D][Body events] Mesh exchange keeps an authored child at its global position") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	parent->set_position(Vector3(2, 3, 4));
+	RigidBody3D *source = make_split_source(*parent);
+	Ref<BoxMesh> authored_mesh;
+	authored_mesh.instantiate();
+	MeshInstance3D *authored = memnew(MeshInstance3D);
+	authored->set_mesh(authored_mesh);
+	authored->set_position(Vector3(1, 0, 0));
+	source->add_child(authored);
+	authored->set_owner(parent);
+	Node3D *marker = memnew(Node3D);
+	marker->set_position(Vector3(0, 2, 0));
+	authored->add_child(marker);
+	marker->set_owner(parent);
+	const ObjectID marker_id = marker->get_instance_id();
+	const ObjectID old_id = authored->get_instance_id();
+	const Vector3 position = marker->get_global_position();
+
+	const RID body = source->get_rid();
+	const RID mesh_rid = RID::from_uint64(1001);
+	recorder->offered.insert(mesh_rid);
+	const Ref<PhysicsBodyEventListener3D> listener = recorder->listeners[body];
+	listener->call("mesh_changed", body, mesh_rid, 0);
+
+	CHECK(ObjectDB::get_instance(old_id) == nullptr);
+	REQUIRE(source->get_child_count() == 1);
+	ComputedMesh3D *computed = Object::cast_to<ComputedMesh3D>(source->get_child(0));
+	REQUIRE(computed != nullptr);
+	CHECK(computed->get_transform() == Transform3D());
+	CHECK(computed->get_owner() == parent);
+	marker = ObjectDB::get_instance<Node3D>(marker_id);
+	REQUIRE(marker != nullptr);
+	CHECK(marker->get_parent() == computed);
+	CHECK(marker->get_owner() == parent);
+	CHECK(marker->get_global_position().is_equal_approx(position));
+}
+
 TEST_CASE("[PhysicsServer3D][Body events] Shape change replaces the node while keeping the authored slot") {
 	PhysicsServer3DExtension server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
@@ -1186,6 +1329,11 @@ TEST_CASE("[PhysicsServer3D][Body events] Shape change replaces the node while k
 	authored->set_name("OriginalShape");
 	authored->set_disabled(true);
 	source->add_child(authored);
+	Node3D *marker = memnew(Node3D);
+	const Transform3D marker_transform(Basis(), Vector3(1, 2, 3));
+	marker->set_transform(marker_transform);
+	authored->add_child(marker);
+	const ObjectID marker_id = marker->get_instance_id();
 	const ObjectID old_id = authored->get_instance_id();
 	recorder->calls.clear();
 	Ref<PhysicsBodyEventListener3D> listener = recorder->listeners[source->get_rid()];
@@ -1201,6 +1349,10 @@ TEST_CASE("[PhysicsServer3D][Body events] Shape change replaces the node while k
 			CHECK(computed->get_name() == StringName("OriginalShape"));
 			CHECK(computed->get_shape_index() == 0);
 			CHECK(computed->get_authored_shape().ptr() == resource.ptr());
+			marker = ObjectDB::get_instance<Node3D>(marker_id);
+			REQUIRE(marker != nullptr);
+			CHECK(marker->get_parent() == computed);
+			CHECK(marker->get_transform() == marker_transform);
 		}
 	}
 	const uint32_t owner_id = source->shape_find_owner(0);

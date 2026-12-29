@@ -227,7 +227,6 @@ public:
 	FUNC1R(Error, shape_claim, RID);
 	FUNC1R(Error, mesh_claim, RID);
 	FUNC2R(Error, mesh_set_instance, RID, RID);
-	FUNC1RC(PackedStringArray, mesh_get_surface_sources, RID);
 
 	FUNC3(body_set_param, RID, PS3DE::BodyParameter, const Variant &);
 	FUNC2RC(Variant, body_get_param, RID, PS3DE::BodyParameter);

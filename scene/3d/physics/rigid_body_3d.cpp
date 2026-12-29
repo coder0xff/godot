@@ -849,15 +849,6 @@ void RigidBody3D::_validate_property(PropertyInfo &p_property) const {
 	}
 }
 
-RigidBody3D *RigidBody3D::create_for_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener) {
-	RigidBody3D *node = memnew(RigidBody3D(WithoutBody{}));
-	if (node->adopt_claimed_body(p_body, p_original, p_listener) != OK) {
-		memdelete(node);
-		return nullptr;
-	}
-	return node;
-}
-
 Error RigidBody3D::adopt_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener, const Node3D *p_intended_parent) {
 	ERR_FAIL_COND_V(p_body.is_null() || p_body == p_original.get_rid() || p_body == get_rid(), ERR_INVALID_PARAMETER);
 	ERR_FAIL_COND_V(get_parent() || is_inside_tree() || _has_adopted_body(), ERR_ALREADY_IN_USE);

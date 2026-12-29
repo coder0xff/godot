@@ -210,7 +210,6 @@ public:
 	virtual Error shape_claim(RID p_shape) { return ERR_UNAVAILABLE; }
 	virtual Error mesh_claim(RID p_mesh) { return ERR_UNAVAILABLE; }
 	virtual Error mesh_set_instance(RID p_mesh, RID p_instance) { return ERR_UNAVAILABLE; }
-	virtual PackedStringArray mesh_get_surface_sources(RID p_mesh) const { return PackedStringArray(); }
 
 	virtual void body_set_param(RID p_body, PS3DE::BodyParameter p_param, const Variant &p_value) = 0;
 	virtual Variant body_get_param(RID p_body, PS3DE::BodyParameter p_param) const = 0;

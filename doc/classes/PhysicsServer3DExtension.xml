@@ -922,13 +922,6 @@
 				Optional implementation of [method PhysicsServer3D.mesh_claim].
 			</description>
 		</method>
-		<method name="_mesh_get_surface_sources" qualifiers="virtual const">
-			<return type="PackedStringArray" />
-			<param index="0" name="mesh" type="RID" />
-			<description>
-				Optional implementation of [method PhysicsServer3D.mesh_get_surface_sources].
-			</description>
-		</method>
 		<method name="_mesh_set_instance" qualifiers="virtual">
 			<return type="int" enum="Error" />
 			<param index="0" name="mesh" type="RID" />

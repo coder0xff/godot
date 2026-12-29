@@ -1001,13 +1001,6 @@
 				Claims a temporary mesh RID reported by an event. The caller then owns the RID and releases it with [method free_rid]. Returns [constant ERR_UNAVAILABLE] if the server does not support mesh claims.
 			</description>
 		</method>
-		<method name="mesh_get_surface_sources" qualifiers="const">
-			<return type="PackedStringArray" />
-			<param index="0" name="mesh" type="RID" />
-			<description>
-				Returns the source names of a computed physics mesh's surfaces, in surface order. Returns an empty array if the server does not provide them.
-			</description>
-		</method>
 		<method name="mesh_set_instance">
 			<return type="int" enum="Error" />
 			<param index="0" name="mesh" type="RID" />

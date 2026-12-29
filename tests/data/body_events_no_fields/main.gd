@@ -17,7 +17,7 @@ func _ready() -> void:
 	if PhysicsServer3D.body_claim(rid) != ERR_UNAVAILABLE or PhysicsServer3D.shape_claim(RID()) != ERR_UNAVAILABLE or PhysicsServer3D.mesh_claim(RID()) != ERR_UNAVAILABLE:
 		_fail("The native server accepted a claim.")
 		return
-	if PhysicsServer3D.mesh_set_instance(RID(), RID()) != ERR_UNAVAILABLE or not PhysicsServer3D.mesh_get_surface_sources(RID()).is_empty():
+	if PhysicsServer3D.mesh_set_instance(RID(), RID()) != ERR_UNAVAILABLE:
 		_fail("The native server reported a computed physics mesh.")
 		return
 

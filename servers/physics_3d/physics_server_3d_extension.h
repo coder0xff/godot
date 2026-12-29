@@ -373,12 +373,6 @@ public:
 		GDVIRTUAL_CALL(_mesh_set_instance, p_mesh, p_instance, result);
 		return result;
 	}
-	GDVIRTUAL1RC(PackedStringArray, _mesh_get_surface_sources, RID)
-	virtual PackedStringArray mesh_get_surface_sources(RID p_mesh) const override {
-		PackedStringArray result;
-		GDVIRTUAL_CALL(_mesh_get_surface_sources, p_mesh, result);
-		return result;
-	}
 
 	EXBIND3(body_set_param, RID, PS3DE::BodyParameter, const Variant &)
 	EXBIND2RC(Variant, body_get_param, RID, PS3DE::BodyParameter)
