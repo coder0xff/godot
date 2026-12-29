@@ -37,13 +37,17 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 #include "core/object/callable_mp.h"
+#include "core/object/message_queue.h"
 #include "core/object/script_instance.h"
 #include "core/os/thread.h"
 #include "core/templates/hash_map.h"
 #include "core/templates/hash_set.h"
 #include "core/templates/vector.h"
 #include "core/variant/array.h"
+#include "modules/modules_enabled.gen.h"
 #include "scene/3d/mesh_instance_3d.h"
+#include "scene/3d/physics/collision_polygon_3d.h"
+#include "scene/3d/physics/collision_shape_3d.h"
 #include "scene/3d/physics/computed_collision_shape_3d.h"
 #include "scene/3d/physics/computed_mesh_3d.h"
 #include "scene/3d/physics/rigid_body_3d.h"
@@ -59,6 +63,9 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "servers/physics_3d/physics_server_3d_extension.h"
 #include "servers/physics_3d/physics_server_3d_wrap_mt.h"
 
+#ifdef MODULE_GDSCRIPT_ENABLED
+#include "modules/gdscript/gdscript.h"
+#endif
 #ifndef NAVIGATION_2D_DISABLED
 #include "servers/navigation_2d/navigation_server_2d.h"
 #include "servers/navigation_2d/navigation_server_2d_manager.h"
@@ -677,6 +684,566 @@ TEST_CASE("[PhysicsServer3D][Body events] Adoption reads the piece and only regi
 	CHECK(observed_registrations == registrations);
 	CHECK(scratch_frees == int(with_scratch));
 	CHECK(pose_writes == int(move_in_ready));
+}
+
+class SplitServerScript : public AdoptionRecorder {
+	uint64_t next_rid = 900;
+
+public:
+	HashMap<RID, Ref<PhysicsBodyEventListener3D>> listeners;
+	HashMap<RID, Vector<RID>> slots;
+	HashSet<RID> offered;
+	HashSet<RID> outstanding;
+	Vector<RID> released;
+	Vector<RID> shape_claims;
+	Vector<RID> mesh_claims;
+
+	SplitServerScript() {
+		for (const char *method : { "_box_shape_create", "_shape_set_data", "_shape_set_custom_solver_bias", "_shape_get_custom_solver_bias", "_body_add_shape", "_body_remove_shape", "_body_set_shape_transform", "_body_set_shape_disabled", "_body_get_shape_count", "_body_get_shape", "_body_get_shape_transform", "_shape_claim", "_mesh_claim", "_mesh_set_instance" }) {
+			returns.insert(method, Variant());
+		}
+	}
+
+	Variant callp(const StringName &p_method, const Variant **p_args, int p_argcount, Callable::CallError &r_error) override {
+		const Variant result = AdoptionRecorder::callp(p_method, p_args, p_argcount, r_error);
+		if (p_method == "_body_create" || p_method == "_box_shape_create") {
+			return RID::from_uint64(next_rid++);
+		}
+		if (p_argcount == 0) {
+			return result;
+		}
+		const RID rid = *p_args[0];
+		if (p_method == "_body_set_event_listener") {
+			const Ref<PhysicsBodyEventListener3D> listener = *p_args[1];
+			if (listener.is_valid()) {
+				listeners.insert(rid, listener);
+			} else {
+				listeners.erase(rid);
+			}
+		} else if (p_method == "_body_add_shape") {
+			slots[rid].push_back(RID(*p_args[1]));
+		} else if (p_method == "_body_remove_shape") {
+			const int index = *p_args[1];
+			Vector<RID> *shapes = slots.getptr(rid);
+			CHECK(shapes && index >= 0 && index < shapes->size());
+			if (shapes && index >= 0 && index < shapes->size()) {
+				shapes->remove_at(index);
+			}
+		} else if (p_method == "_body_get_shape_count") {
+			const Vector<RID> *shapes = slots.getptr(rid);
+			return shapes ? shapes->size() : 0;
+		} else if (p_method == "_body_get_shape") {
+			const int index = *p_args[1];
+			const Vector<RID> *shapes = slots.getptr(rid);
+			return shapes && index >= 0 && index < shapes->size() ? (*shapes)[index] : RID();
+		} else if (p_method == "_body_get_shape_transform") {
+			return Transform3D();
+		} else if (p_method == "_body_claim" || p_method == "_shape_claim" || p_method == "_mesh_claim") {
+			const bool available = offered.has(rid);
+			CHECK(available);
+			if (!available) {
+				return int(ERR_INVALID_PARAMETER);
+			}
+			offered.erase(rid);
+			outstanding.insert(rid);
+			if (p_method == "_shape_claim") {
+				shape_claims.push_back(rid);
+			} else if (p_method == "_mesh_claim") {
+				mesh_claims.push_back(rid);
+			}
+			return int(OK);
+		} else if (p_method == "_mesh_set_instance") {
+			CHECK(outstanding.has(rid));
+			return int(OK);
+		} else if (p_method == "_free_rid") {
+			listeners.erase(rid);
+			slots.erase(rid);
+			if (outstanding.has(rid)) {
+				outstanding.erase(rid);
+				released.push_back(rid);
+			}
+		}
+		return result;
+	}
+};
+
+class FactoryScript : public RecordingScript {
+public:
+	TypedArray<RigidBody3D> result;
+	Callable on_create;
+
+	FactoryScript() { returns.insert("_create_pieces", result); }
+
+	Variant callp(const StringName &p_method, const Variant **p_args, int p_argcount, Callable::CallError &r_error) override {
+		const Variant value = RecordingScript::callp(p_method, p_args, p_argcount, r_error);
+		if (p_method != "_create_pieces") {
+			return value;
+		}
+		const TypedArray<RigidBody3D> nodes = result;
+		const Callable callback = on_create;
+		if (callback.is_valid()) {
+			callback.call();
+		}
+		return nodes;
+	}
+};
+
+static Node3D *make_split_parent(AdoptionScene &p_scene) {
+	Node3D *parent = memnew(Node3D);
+	p_scene.tree->get_root()->add_child(parent);
+	return parent;
+}
+
+static RigidBody3D *make_split_source(Node3D &p_parent) {
+	RigidBody3D *source = memnew(RigidBody3D);
+	p_parent.add_child(source);
+	return source;
+}
+
+static Ref<PhysicsBodyEventListener3D> start_split(SplitServerScript &p_server, RID p_source, RID p_piece) {
+	Ref<PhysicsBodyEventListener3D> listener = p_server.listeners[p_source];
+	p_server.offered.insert(p_piece);
+	listener->call("split_piece", p_source, p_source, 0.6);
+	return listener;
+}
+
+static void check_no_shape_replay(const SplitServerScript &p_server) {
+	for (const RecordedCall &call : p_server.calls) {
+		INFO(call.method);
+		CHECK(call.method != "_body_add_shape");
+		CHECK(call.method != "_body_remove_shape");
+		CHECK(call.method != "_body_clear_shapes");
+		CHECK(call.method != "_body_set_shape");
+		CHECK(call.method != "_body_set_shape_transform");
+		CHECK(call.method != "_body_set_shape_disabled");
+	}
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] A whole authored shape moves with its node and server slot") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	CollisionShape3D *kept = memnew(CollisionShape3D);
+	CollisionShape3D *whole = memnew(CollisionShape3D);
+	Ref<BoxShape3D> kept_resource;
+	Ref<BoxShape3D> whole_resource;
+	kept_resource.instantiate();
+	whole_resource.instantiate();
+	kept->set_shape(kept_resource);
+	whole->set_shape(whole_resource);
+	whole->set_name("WholeHull");
+	whole->set_disabled(true);
+	source->add_child(kept);
+	source->add_child(whole);
+
+	const RID source_rid = source->get_rid();
+	const RID piece_rid = RID::from_uint64(1001);
+	recorder->slots[source_rid] = { kept_resource->get_rid() };
+	recorder->slots[piece_rid] = { whole_resource->get_rid() };
+	recorder->calls.clear();
+	Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, source_rid, piece_rid);
+	listener->call("split_shape", source_rid, 0, kept_resource->get_rid(), 0);
+	listener->call("split_piece", source_rid, piece_rid, 0.4);
+	listener->call("split_shape", piece_rid, 0, whole_resource->get_rid(), 1);
+	listener->call("split_ended", source_rid);
+	scene.tree->flush_transform_notifications();
+
+	RigidBody3D *piece = Object::cast_to<RigidBody3D>(whole->get_parent());
+	REQUIRE(piece != nullptr);
+	if (!piece) {
+		return;
+	}
+	CHECK(piece->get_parent() == parent);
+	CHECK(piece->get_rid() == piece_rid);
+	CHECK(whole->get_name() == StringName("WholeHull"));
+	CHECK(whole->is_disabled());
+	CHECK(piece->shape_owner_get_owner(piece->shape_find_owner(0)) == whole);
+	CHECK(source->shape_owner_get_owner(source->shape_find_owner(0)) == kept);
+	CHECK(recorder->outstanding.has(piece_rid));
+	CHECK(recorder->shape_claims.is_empty());
+	check_no_shape_replay(*recorder);
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] A second split moves a computed shape without claiming it again") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	const RID first = RID::from_uint64(1001);
+	const RID second = RID::from_uint64(1002);
+	const RID shape = RID::from_uint64(1021);
+	recorder->offered.insert(shape);
+	recorder->slots[first] = { shape };
+	Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, source->get_rid(), first);
+	listener->call("split_piece", source->get_rid(), first, 0.4);
+	listener->call("split_shape", first, 0, shape, -1);
+	listener->call("split_ended", source->get_rid());
+	REQUIRE(parent->get_child_count() == 2);
+	if (parent->get_child_count() != 2) {
+		return;
+	}
+	RigidBody3D *first_node = Object::cast_to<RigidBody3D>(parent->get_child(1));
+	REQUIRE(first_node && first_node->get_child_count() == 1);
+	if (!first_node || first_node->get_child_count() != 1) {
+		return;
+	}
+	const ObjectID shape_node_id = first_node->get_child(0)->get_instance_id();
+
+	recorder->slots[first].clear();
+	recorder->slots[second] = { shape };
+	recorder->calls.clear();
+	listener = start_split(*recorder, first, second);
+	listener->call("split_piece", first, second, 0.4);
+	listener->call("split_shape", second, 0, shape, 0);
+	listener->call("split_ended", first);
+	scene.tree->flush_transform_notifications();
+	ComputedCollisionShape3D *computed = ObjectDB::get_instance<ComputedCollisionShape3D>(shape_node_id);
+	REQUIRE(computed != nullptr);
+	if (!computed) {
+		return;
+	}
+	RigidBody3D *second_node = Object::cast_to<RigidBody3D>(computed->get_parent());
+	REQUIRE(second_node != nullptr);
+	if (second_node) {
+		CHECK(second_node->get_rid() == second);
+	}
+	CHECK(computed->get_shape_index() == 0);
+	CHECK(recorder->shape_claims.size() == 1);
+	CHECK(recorder->outstanding.has(shape));
+	CHECK(recorder->released.is_empty());
+	check_no_shape_replay(*recorder);
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] Declined pieces release mesh, shape, and body claims in that order") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	FactoryScript *factory = memnew(FactoryScript);
+	factory->result.push_back(Variant());
+	source->set_script_instance(factory);
+	const RID body = source->get_rid();
+	const RID piece = RID::from_uint64(1001);
+	const RID shape = RID::from_uint64(1021);
+	const RID mesh = RID::from_uint64(1031);
+	recorder->offered.insert(shape);
+	recorder->offered.insert(mesh);
+	recorder->slots[piece] = { shape };
+	Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, body, piece);
+	listener->call("split_piece", body, piece, 0.4);
+	listener->call("split_shape", piece, 0, shape, -1);
+	listener->call("split_mesh", piece, mesh, -1);
+	listener->call("split_ended", body);
+
+	const Vector<RID> expected = { mesh, shape, piece };
+	CHECK(recorder->released == expected);
+	CHECK(recorder->outstanding.is_empty());
+	CHECK(parent->get_child_count() == 1);
+	check_call(*factory, 0, "_create_pieces", { TypedArray<RID>{ piece } });
+}
+
+static void finish_test_split(const Ref<PhysicsBodyEventListener3D> &p_listener, RID p_source, RID p_piece) {
+	p_listener->call("split_piece", p_source, p_piece, 0.4);
+	p_listener->call("split_ended", p_source);
+}
+
+static void free_split_source(ObjectID p_id) {
+	memdelete(ObjectDB::get_instance<RigidBody3D>(p_id));
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] A factory that frees the original leaves no claimed piece behind") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	const RID source_rid = source->get_rid();
+	const ObjectID source_id = source->get_instance_id();
+	RigidBody3D *offer = memnew(RigidBody3D);
+	const ObjectID offer_id = offer->get_instance_id();
+	FactoryScript *factory = memnew(FactoryScript);
+	factory->result.push_back(offer);
+	factory->on_create = callable_mp_static(&free_split_source).bind(source_id);
+	source->set_script_instance(factory);
+
+	const RID piece = RID::from_uint64(1001);
+	finish_test_split(start_split(*recorder, source_rid, piece), source_rid, piece);
+	CHECK(ObjectDB::get_instance(source_id) == nullptr);
+	CHECK(ObjectDB::get_instance(offer_id) == nullptr);
+	CHECK(parent->get_child_count() == 0);
+	CHECK(recorder->outstanding.is_empty());
+	const Vector<RID> expected = { piece };
+	CHECK(recorder->released == expected);
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] Invalid factory entries fall back to bare piece nodes") {
+	enum class BadOffer { PARENTED, IN_TREE, ADOPTED, DUPLICATE, SHAPE, POLYGON, TOO_FEW };
+	BadOffer kind = BadOffer::PARENTED;
+	SUBCASE("Already parented outside the tree") {}
+	SUBCASE("Already in the tree") { kind = BadOffer::IN_TREE; }
+	SUBCASE("Already adopted") { kind = BadOffer::ADOPTED; }
+	SUBCASE("Same node twice") { kind = BadOffer::DUPLICATE; }
+	SUBCASE("Has a CollisionShape3D") { kind = BadOffer::SHAPE; }
+	SUBCASE("Has a CollisionPolygon3D") { kind = BadOffer::POLYGON; }
+	SUBCASE("Returns too few entries") { kind = BadOffer::TOO_FEW; }
+
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	const RID source_rid = source->get_rid();
+	RigidBody3D *offer = memnew(RigidBody3D);
+	const ObjectID offer_id = offer->get_instance_id();
+	Node *off_tree_parent = nullptr;
+	const RID previous = RID::from_uint64(1100);
+	switch (kind) {
+		case BadOffer::PARENTED:
+			off_tree_parent = memnew(Node);
+			off_tree_parent->add_child(offer);
+			break;
+		case BadOffer::IN_TREE:
+			scene.tree->get_root()->add_child(offer);
+			break;
+		case BadOffer::ADOPTED: {
+			recorder->offered.insert(previous);
+			CHECK(server.body_claim(previous) == OK);
+			Ref<PhysicsBodyEventListener3D> listener;
+			listener.instantiate();
+			CHECK(offer->adopt_claimed_body(previous, *source, listener) == OK);
+		} break;
+		case BadOffer::SHAPE:
+			offer->add_child(memnew(CollisionShape3D));
+			break;
+		case BadOffer::POLYGON:
+			offer->add_child(memnew(CollisionPolygon3D));
+			break;
+		case BadOffer::DUPLICATE:
+		case BadOffer::TOO_FEW:
+			break;
+	}
+
+	FactoryScript *factory = memnew(FactoryScript);
+	if (kind != BadOffer::TOO_FEW) {
+		factory->result.push_back(offer);
+	}
+	if (kind == BadOffer::DUPLICATE) {
+		factory->result.push_back(offer);
+	}
+	source->set_script_instance(factory);
+	const RID first = RID::from_uint64(1001);
+	const RID second = RID::from_uint64(1002);
+	Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, source_rid, first);
+	listener->call("split_piece", source_rid, first, 0.4);
+	if (kind == BadOffer::DUPLICATE) {
+		recorder->offered.insert(second);
+		listener->call("split_piece", source_rid, second, 0.1);
+	}
+	ERR_PRINT_OFF;
+	listener->call("split_ended", source_rid);
+	ERR_PRINT_ON;
+
+	const int expected_count = kind == BadOffer::DUPLICATE ? 3 : 2;
+	CHECK(parent->get_child_count() == expected_count);
+	if (parent->get_child_count() >= 2) {
+		RigidBody3D *first_node = Object::cast_to<RigidBody3D>(parent->get_child(1));
+		REQUIRE(first_node != nullptr);
+		if (first_node) {
+			CHECK(first_node->get_rid() == first);
+			CHECK((first_node->get_instance_id() == offer_id) == (kind == BadOffer::DUPLICATE));
+		}
+	}
+	if (kind == BadOffer::DUPLICATE && parent->get_child_count() == 3) {
+		RigidBody3D *second_node = Object::cast_to<RigidBody3D>(parent->get_child(2));
+		REQUIRE(second_node != nullptr);
+		if (second_node) {
+			CHECK(second_node->get_rid() == second);
+			CHECK(second_node->get_instance_id() != offer_id);
+		}
+	}
+	offer = ObjectDB::get_instance<RigidBody3D>(offer_id);
+	if (offer && !offer->get_parent()) {
+		memdelete(offer);
+	}
+	memdelete(off_tree_parent);
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] Shape change replaces the node while keeping the authored slot") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	RigidBody3D *source = make_split_source(*make_split_parent(scene));
+	CollisionShape3D *authored = memnew(CollisionShape3D);
+	Ref<BoxShape3D> resource;
+	resource.instantiate();
+	authored->set_shape(resource);
+	authored->set_name("OriginalShape");
+	authored->set_disabled(true);
+	source->add_child(authored);
+	const ObjectID old_id = authored->get_instance_id();
+	recorder->calls.clear();
+	Ref<PhysicsBodyEventListener3D> listener = recorder->listeners[source->get_rid()];
+	listener->call("shape_changed", source->get_rid(), 0);
+	listener->call("shape_changed", source->get_rid(), 0);
+
+	CHECK(ObjectDB::get_instance(old_id) == nullptr);
+	REQUIRE(source->get_child_count() == 1);
+	if (source->get_child_count() == 1) {
+		ComputedCollisionShape3D *computed = Object::cast_to<ComputedCollisionShape3D>(source->get_child(0));
+		REQUIRE(computed != nullptr);
+		if (computed) {
+			CHECK(computed->get_name() == StringName("OriginalShape"));
+			CHECK(computed->get_shape_index() == 0);
+			CHECK(computed->get_authored_shape().ptr() == resource.ptr());
+		}
+	}
+	const uint32_t owner_id = source->shape_find_owner(0);
+	CHECK(source->is_shape_owner_disabled(owner_id));
+	CHECK(recorder->shape_claims.is_empty());
+	check_no_shape_replay(*recorder);
+}
+
+#ifdef MODULE_GDSCRIPT_ENABLED
+static Ref<GDScript> make_split_ready_script(bool p_free_source) {
+	GDScriptLanguage::get_singleton()->init();
+	Ref<GDScript> script = memnew(GDScript);
+	if (p_free_source) {
+		script->set_source_code(R"(
+extends RigidBody3D
+
+func _ready() -> void:
+	var source: RigidBody3D = get_meta("source")
+	source.free()
+)");
+	} else {
+		script->set_source_code(R"(
+extends RigidBody3D
+
+func _ready() -> void:
+	global_position = Vector3(8, 9, 10)
+)");
+	}
+	const Error error = script->reload();
+	CHECK(error == OK);
+	return error == OK ? script : Ref<GDScript>();
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] The returned node's GDScript ready runs on the claimed piece") {
+	bool free_source = false;
+	SUBCASE("Move the piece") {}
+	SUBCASE("Free the original") {
+		free_source = true;
+	}
+
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	const RID source_rid = source->get_rid();
+	const ObjectID source_id = source->get_instance_id();
+	const Ref<GDScript> script = make_split_ready_script(free_source);
+	REQUIRE(script.is_valid());
+	if (script.is_null()) {
+		return;
+	}
+	RigidBody3D *offer = memnew(RigidBody3D);
+	const ObjectID offer_id = offer->get_instance_id();
+	offer->set_script(script);
+	offer->set_meta("source", source);
+	FactoryScript *factory = memnew(FactoryScript);
+	factory->result.push_back(offer);
+	source->set_script_instance(factory);
+	scene.tree->flush_transform_notifications();
+	recorder->calls.clear();
+
+	const RID piece = RID::from_uint64(1001);
+	finish_test_split(start_split(*recorder, source_rid, piece), source_rid, piece);
+	scene.tree->flush_transform_notifications();
+	offer = ObjectDB::get_instance<RigidBody3D>(offer_id);
+	REQUIRE(offer != nullptr);
+	if (!offer) {
+		return;
+	}
+	CHECK(offer->get_parent() == parent);
+	CHECK(offer->get_rid() == piece);
+	CHECK(recorder->outstanding.has(piece));
+	if (free_source) {
+		CHECK(ObjectDB::get_instance(source_id) == nullptr);
+		CHECK(parent->get_child_count() == 1);
+	} else {
+		CHECK(offer->get_global_position() == Vector3(8, 9, 10));
+		int moves = 0;
+		for (const RecordedCall &call : recorder->calls) {
+			if (call.method == "_body_set_state" && call.arguments.size() == 3 && RID(call.arguments[0]) == piece) {
+				CHECK(Transform3D(call.arguments[2]).origin == Vector3(8, 9, 10));
+				moves++;
+			}
+		}
+		CHECK(moves == 1);
+	}
+}
+#endif // MODULE_GDSCRIPT_ENABLED
+
+class SplitOnUnparent : public Node {
+	GDSOFTCLASS(SplitOnUnparent, Node);
+
+protected:
+	void _notification(int p_what) {
+		if (p_what == NOTIFICATION_UNPARENTED) {
+			finish_test_split(listener, source, piece);
+		}
+	}
+
+public:
+	Ref<PhysicsBodyEventListener3D> listener;
+	RID source;
+	RID piece;
+};
+
+TEST_CASE("[PhysicsServer3D][Body events] A busy parent defers only the sibling insertion") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	const RID source_rid = source->get_rid();
+	const RID piece = RID::from_uint64(1001);
+	SplitOnUnparent *trigger = memnew(SplitOnUnparent);
+	trigger->listener = start_split(*recorder, source_rid, piece);
+	trigger->source = source_rid;
+	trigger->piece = piece;
+	parent->add_child(trigger);
+	// add_child reports that the parent is blocked during remove_child's notification.
+	ERR_PRINT_OFF;
+	parent->remove_child(trigger);
+	ERR_PRINT_ON;
+	memdelete(trigger);
+	CHECK(parent->get_child_count() == 1);
+	CHECK(recorder->outstanding.has(piece));
+	CHECK(recorder->listeners.has(piece));
+	const RID mesh = RID::from_uint64(1031);
+	recorder->offered.insert(mesh);
+	if (const Ref<PhysicsBodyEventListener3D> *listener = recorder->listeners.getptr(piece)) {
+		(*listener)->call("mesh_changed", piece, mesh, -1);
+	}
+	MessageQueue::get_singleton()->flush();
+	CHECK(parent->get_child_count() == 2);
+	CHECK(recorder->outstanding.has(piece));
+	CHECK(recorder->outstanding.has(mesh));
+	CHECK(recorder->released.is_empty());
 }
 
 } // namespace TestPhysicsBodyEvents3D

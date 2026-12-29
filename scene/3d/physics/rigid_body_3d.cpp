@@ -785,6 +785,7 @@ void RigidBody3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_colliding_bodies"), &RigidBody3D::get_colliding_bodies);
 
 	GDVIRTUAL_BIND(_integrate_forces, "state");
+	GDVIRTUAL_BIND(_create_pieces, "pieces");
 
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "mass", PROPERTY_HINT_RANGE, "0.001,1000,0.001,or_greater,exp,suffix:kg"), "set_mass", "get_mass");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "physics_material_override", PROPERTY_HINT_RESOURCE_TYPE, PhysicsMaterial::get_class_static()), "set_physics_material_override", "get_physics_material_override");
@@ -852,7 +853,7 @@ RigidBody3D *RigidBody3D::create_for_claimed_body(RID p_body, const RigidBody3D 
 	return node;
 }
 
-Error RigidBody3D::adopt_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener) {
+Error RigidBody3D::adopt_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener, const Node3D *p_intended_parent) {
 	ERR_FAIL_COND_V(p_body.is_null() || p_body == p_original.get_rid() || p_body == get_rid(), ERR_INVALID_PARAMETER);
 	ERR_FAIL_COND_V(get_parent() || is_inside_tree() || _has_adopted_body(), ERR_ALREADY_IN_USE);
 	ERR_FAIL_COND_V(contact_monitor && contact_monitor->locked, ERR_BUSY);
@@ -862,7 +863,7 @@ Error RigidBody3D::adopt_claimed_body(RID p_body, const RigidBody3D &p_original,
 	const Variant pose = server->body_get_state(p_body, PS3DE::BODY_STATE_TRANSFORM);
 	ERR_FAIL_COND_V(pose.get_type() != Variant::TRANSFORM3D, ERR_INVALID_DATA);
 	Transform3D local_pose = pose;
-	const Node3D *parent = Object::cast_to<Node3D>(p_original.get_parent());
+	const Node3D *parent = p_intended_parent ? p_intended_parent : Object::cast_to<Node3D>(p_original.get_parent());
 	if (parent && !is_set_as_top_level()) {
 		local_pose = parent->get_global_transform().affine_inverse() * local_pose;
 	}
@@ -928,6 +929,7 @@ RigidBody3D::RigidBody3D(WithoutBody) {
 RigidBody3D::RigidBody3D() :
 		PhysicsBody3D(PS3DE::BODY_MODE_RIGID) {
 	PhysicsServer3D::get_singleton()->body_set_state_sync_callback(get_rid(), callable_mp(this, &RigidBody3D::_body_state_changed));
+	PhysicsServer3D::get_singleton()->body_set_event_listener(get_rid(), _create_body_event_listener(get_instance_id()));
 }
 
 RigidBody3D::~RigidBody3D() {

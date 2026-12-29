@@ -45,6 +45,7 @@ class ComputedCollisionShape3D : public Node3D {
 
 	PhysicsBody3D *_get_body() const;
 	void _detach_from_body();
+	friend class RigidBody3DEventListener;
 
 protected:
 	static void _bind_methods();

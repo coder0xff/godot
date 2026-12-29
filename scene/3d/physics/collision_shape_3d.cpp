@@ -83,6 +83,9 @@ void CollisionShape3D::_update_in_shape_owner(bool p_xform_only) {
 void CollisionShape3D::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_PARENTED: {
+			if (adopting_split_slot) {
+				break;
+			}
 			collision_object = Object::cast_to<CollisionObject3D>(get_parent());
 			if (collision_object) {
 				owner_id = collision_object->create_shape_owner(this);
@@ -95,6 +98,10 @@ void CollisionShape3D::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_ENTER_TREE: {
+			if (adopting_split_slot) {
+				adopting_split_slot = false;
+				break;
+			}
 			if (collision_object) {
 				_update_in_shape_owner();
 			}
@@ -113,6 +120,7 @@ void CollisionShape3D::_notification(int p_what) {
 			}
 			owner_id = 0;
 			collision_object = nullptr;
+			adopting_split_slot = false;
 		} break;
 	}
 }

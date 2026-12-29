@@ -49,11 +49,11 @@ protected:
 	GDVIRTUAL2(_shape_changed, RID, int)
 
 public:
-	void crumbled(RID p_body, const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied);
-	void split_piece(RID p_body, RID p_piece, double p_mass_share);
-	void split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape);
-	void split_mesh(RID p_piece, RID p_mesh, int p_from_mesh);
-	void split_ended(RID p_body);
-	void mesh_changed(RID p_body, RID p_mesh, int p_index);
-	void shape_changed(RID p_body, int p_index);
+	virtual void crumbled(RID p_body, const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied);
+	virtual void split_piece(RID p_body, RID p_piece, double p_mass_share);
+	virtual void split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape);
+	virtual void split_mesh(RID p_piece, RID p_mesh, int p_from_mesh);
+	virtual void split_ended(RID p_body);
+	virtual void mesh_changed(RID p_body, RID p_mesh, int p_index);
+	virtual void shape_changed(RID p_body, int p_index);
 };

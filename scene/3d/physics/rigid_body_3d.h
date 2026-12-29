@@ -31,6 +31,7 @@
 #pragma once
 
 #include "core/templates/vset.h"
+#include "core/variant/typed_array.h"
 #include "scene/3d/physics/physics_body_3d.h"
 
 class PhysicsMaterial;
@@ -246,12 +247,16 @@ public:
 
 	// The caller transfers the claimed RID only on success. These helpers are for split nodes.
 	static RigidBody3D *create_for_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener);
-	Error adopt_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener);
+	Error adopt_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener, const Node3D *p_intended_parent = nullptr);
 
 	RigidBody3D();
 	~RigidBody3D();
 
 private:
+	friend class RigidBody3DEventListener;
+	GDVIRTUAL1R(TypedArray<RigidBody3D>, _create_pieces, const TypedArray<RID> &)
+
+	static Ref<PhysicsBodyEventListener3D> _create_body_event_listener(ObjectID p_body);
 	struct WithoutBody {};
 	explicit RigidBody3D(WithoutBody);
 	void _clear_contact_monitor();

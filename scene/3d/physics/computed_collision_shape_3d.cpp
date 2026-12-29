@@ -40,6 +40,9 @@ void ComputedCollisionShape3D::_bind_methods() {
 }
 
 PhysicsBody3D *ComputedCollisionShape3D::_get_body() const {
+	if (body_id.is_null()) {
+		return nullptr;
+	}
 	PhysicsBody3D *body = Object::cast_to<PhysicsBody3D>(ObjectDB::get_instance(body_id));
 	if (body && body->shapes.has(owner_id) && body->shape_owner_get_owner(owner_id) == this) {
 		return body;
@@ -68,8 +71,9 @@ Error ComputedCollisionShape3D::adopt_body_shape(PhysicsBody3D &p_body, int p_in
 	ERR_FAIL_COND_V(server->body_get_shape(body_rid, p_index) != shape_rid, ERR_INVALID_PARAMETER);
 
 	const Transform3D transform = server->body_get_shape_transform(body_rid, p_index);
+	set_notify_local_transform(false);
 	set_transform(transform);
-	owner_id = p_body._add_computed_shape_owner(this, p_index, transform, p_disabled);
+	owner_id = p_body._add_shape_owner_at(this, p_index, Ref<Shape3D>(), transform, p_disabled);
 	body_id = p_body.get_instance_id();
 	set_notify_local_transform(true);
 	return OK;

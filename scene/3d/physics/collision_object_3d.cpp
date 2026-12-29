@@ -596,15 +596,17 @@ uint32_t CollisionObject3D::create_shape_owner(Object *p_owner) {
 	return id;
 }
 
-uint32_t CollisionObject3D::_add_computed_shape_owner(Object *p_owner, int p_index, const Transform3D &p_transform, bool p_disabled) {
+uint32_t CollisionObject3D::_add_shape_owner_at(Object *p_owner, int p_index, const Ref<Shape3D> &p_shape, const Transform3D &p_transform, bool p_disabled) {
 	const uint32_t id = create_shape_owner(p_owner);
 	ShapeData &owner = shapes[id];
 	owner.xform = p_transform;
 	owner.disabled = p_disabled;
 	ShapeData::ShapeBase shape;
 	shape.index = p_index;
+	shape.shape = p_shape;
 	owner.shapes.push_back(shape);
 	total_subshapes++;
+	_update_shape_data(id);
 	return id;
 }
 
@@ -739,15 +741,7 @@ void CollisionObject3D::shape_owner_remove_shape(uint32_t p_owner, int p_shape) 
 		PhysicsServer3D::get_singleton()->body_remove_shape(rid, index_to_remove);
 	}
 
-	if (s.debug_shape.is_valid()) {
-		RS::get_singleton()->free_rid(s.debug_shape);
-		if (s.shape.is_valid()) {
-			s.shape->disconnect_changed(callable_mp(this, &CollisionObject3D::_shape_changed));
-		}
-		--debug_shapes_count;
-	}
-
-	shapes[p_owner].shapes.remove_at(p_shape);
+	_forget_shape_owner_slot(p_owner, p_shape);
 
 	for (KeyValue<uint32_t, ShapeData> &E : shapes) {
 		for (int i = 0; i < E.value.shapes.size(); i++) {
@@ -756,8 +750,23 @@ void CollisionObject3D::shape_owner_remove_shape(uint32_t p_owner, int p_shape) 
 			}
 		}
 	}
+}
 
-	total_subshapes--;
+void CollisionObject3D::_forget_shape_owner_slot(uint32_t p_owner, int p_slot) {
+	ShapeData &owner = shapes[p_owner];
+	const ShapeData::ShapeBase &shape = owner.shapes[p_slot];
+	if (shape.debug_shape.is_valid()) {
+		RS::get_singleton()->free_rid(shape.debug_shape);
+		if (shape.shape.is_valid()) {
+			shape.shape->disconnect_changed(callable_mp(this, &CollisionObject3D::_shape_changed).bind(shape.shape));
+		}
+		--debug_shapes_count;
+	}
+	owner.shapes.remove_at(p_slot);
+	--total_subshapes;
+	if (owner.shapes.is_empty()) {
+		debug_shapes_to_update.erase(p_owner);
+	}
 }
 
 void CollisionObject3D::shape_owner_clear_shapes(uint32_t p_owner) {

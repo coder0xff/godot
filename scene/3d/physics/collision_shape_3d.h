@@ -41,6 +41,9 @@ class CollisionShape3D : public Node3D {
 
 	uint32_t owner_id = 0;
 	CollisionObject3D *collision_object = nullptr;
+	bool adopting_split_slot = false;
+
+	friend class RigidBody3DEventListener;
 
 	Color debug_color;
 	bool debug_fill = true;
