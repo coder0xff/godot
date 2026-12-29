@@ -34,6 +34,7 @@ TEST_FORCE_LINK(test_physics_material)
 
 #ifndef PHYSICS_3D_DISABLED
 
+#include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/callable_mp.h"
@@ -43,6 +44,9 @@ TEST_FORCE_LINK(test_physics_material)
 #include "servers/physics_3d/physics_server_3d_dummy.h"
 #include "servers/physics_3d/physics_server_3d_extension.h"
 #include "tests/test_utils.h"
+
+#include <iterator>
+#include <limits>
 
 namespace TestPhysicsMaterial {
 
@@ -256,6 +260,94 @@ TEST_CASE("[Physics_material] Yield stress and explicit scalar zero survive seri
 	restored = ResourceLoader::load(path, "PhysicsMaterial", ResourceLoader::CACHE_MODE_IGNORE);
 	REQUIRE(restored.is_valid());
 	CHECK(restored->get_yield_stress().is_null());
+}
+
+TEST_CASE("[Physics_material] Mechanical curves and an explicit zero factor round trip") {
+	struct CurveProperty {
+		void (PhysicsMaterial::*set)(const Ref<Curve> &);
+		Ref<Curve> (PhysicsMaterial::*get)() const;
+	};
+	const CurveProperty curves[] = {
+		{ &PhysicsMaterial::set_stiffness, &PhysicsMaterial::get_stiffness },
+		{ &PhysicsMaterial::set_damping, &PhysicsMaterial::get_damping },
+		{ &PhysicsMaterial::set_hardening_modulus, &PhysicsMaterial::get_hardening_modulus },
+		{ &PhysicsMaterial::set_ultimate_strength_in_tension, &PhysicsMaterial::get_ultimate_strength_in_tension },
+		{ &PhysicsMaterial::set_ultimate_strength_in_compression, &PhysicsMaterial::get_ultimate_strength_in_compression },
+	};
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	material->set_density(2500.0);
+	const String path = TestUtils::get_temp_path("fields_mechanics.tres");
+	REQUIRE(ResourceSaver::save(material, path) == OK);
+	const String unset_text = FileAccess::get_file_as_string(path);
+	REQUIRE_FALSE(unset_text.is_empty());
+
+	for (size_t i = 0; i < std::size(curves); i++) {
+		CHECK((material.ptr()->*curves[i].get)().is_null());
+		Ref<Curve> curve;
+		curve.instantiate();
+		curve->set_max_value(8.0);
+		curve->add_point(Vector2(0.5, i + 2));
+		(material.ptr()->*curves[i].set)(curve);
+		CHECK((material.ptr()->*curves[i].get)() == curve);
+	}
+	CHECK_FALSE(material->has_volume_stiffness_factor());
+	material->set_volume_stiffness_factor(0.0);
+	CHECK(material->has_volume_stiffness_factor());
+	CHECK(material->get_volume_stiffness_factor() == 0.0);
+	REQUIRE(ResourceSaver::save(material, path) == OK);
+	const Ref<PhysicsMaterial> restored = ResourceLoader::load(path, "PhysicsMaterial", ResourceLoader::CACHE_MODE_IGNORE);
+	REQUIRE(restored.is_valid());
+	CHECK(restored->has_volume_stiffness_factor());
+	CHECK(restored->get_volume_stiffness_factor() == 0.0);
+	for (size_t i = 0; i < std::size(curves); i++) {
+		const Ref<Curve> curve = (restored.ptr()->*curves[i].get)();
+		REQUIRE(curve.is_valid());
+		CHECK(curve->get_point_position(0) == Vector2(0.5, i + 2));
+		(material.ptr()->*curves[i].set)(Ref<Curve>());
+	}
+	material->set("volume_stiffness_factor", Variant());
+	CHECK_FALSE(material->has_volume_stiffness_factor());
+	REQUIRE(ResourceSaver::save(material, path) == OK);
+	CHECK(FileAccess::get_file_as_string(path) == unset_text);
+}
+
+TEST_CASE("[Physics_material] Volume stiffness factor rejects negative and nonfinite values") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	material->set_volume_stiffness_factor(0.4);
+	const int64_t revision = material->get_material_revision();
+	ERR_PRINT_OFF;
+	material->set_volume_stiffness_factor(-1.0);
+	material->set_volume_stiffness_factor(std::numeric_limits<double>::infinity());
+	material->set_volume_stiffness_factor(std::numeric_limits<double>::quiet_NaN());
+	ERR_PRINT_ON;
+	CHECK(material->get_volume_stiffness_factor() == 0.4);
+	CHECK(material->get_material_revision() == revision);
+	material->clear_volume_stiffness_factor();
+	CHECK_FALSE(material->has_volume_stiffness_factor());
+}
+
+TEST_CASE("[Physics_material] A shared curve reports one change per connected slot") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	Ref<Curve> curve;
+	curve.instantiate();
+	material->set_stiffness(curve);
+	material->set_yield_stress(curve);
+	const int64_t before = material->get_material_revision();
+	curve->add_point(Vector2(0, 1));
+	CHECK(material->get_material_revision() == before + 2);
+
+	material->set_stiffness(Ref<Curve>());
+	const int64_t one_slot = material->get_material_revision();
+	curve->set_point_value(0, 0.5);
+	CHECK(material->get_material_revision() == one_slot + 1);
+
+	material->set_yield_stress(Ref<Curve>());
+	const int64_t detached = material->get_material_revision();
+	curve->set_point_value(0, 0.25);
+	CHECK(material->get_material_revision() == detached);
 }
 
 TEST_CASE("[Physics_material] Native and optional extension servers keep the legacy default") {

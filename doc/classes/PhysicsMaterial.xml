@@ -8,7 +8,7 @@
 		Optional Fields scalars start unset. Call the corresponding [code]has_...()[/code] method to distinguish an unset value from an explicitly assigned zero, and [code]clear_...()[/code] to return to inheritance. Inspector checkboxes expose the same flags. Scalar getters return the dormant stored value while unset, not the effective project default.
 		With Fields, unset properties inherit from the complete material at project setting [code]physics/3d/fields/default_material[/code]. Steel is the shipped default, at [code]res://addons/fields/materials/presets/steel.tres[/code]. A body without an override uses that same default. Fields freezes one complete snapshot when its physics server initializes ([code]init_ext[/code]); changes to the default resource or setting take effect at the next start, and resource edits warn once. An incomplete or contradictory default is refused with an error naming the setting; there is no hard-coded fallback material.
 		Fields bodies with a local shape extent over 16 m are not voxel bodies yet. They remain in rigid-body simulation without thermal simulation and receive a warning once per body lifetime.
-		Yield stress is stored as a [Curve]. Heat capacities, density, conductivity and emissivity are constants; resistivity is an affine temperature fit. Other Curves will be supported when the engine has the corresponding tables.
+		The mechanical curves describe values against temperature in kelvins. Heat capacities, density, conductivity and emissivity are constants. Resistivity is an affine temperature fit.
 		Fields validates an assignment or changed resource before accepting its revision. On refusal, the node keeps the user's resource, while simulation retains its last accepted revision; [method PhysicsServer3D.body_get_material] reads the simulated material. Native servers that do not opt in ignore these additional properties.
 	</description>
 	<tutorials>
@@ -49,6 +49,12 @@
 		<method name="clear_thermal_conductivity">
 			<return type="void" />
 			<description>Unsets [member thermal_conductivity], restoring inheritance from the project default material.</description>
+		</method>
+		<method name="clear_volume_stiffness_factor">
+			<return type="void" />
+			<description>
+				Unsets [member volume_stiffness_factor].
+			</description>
 		</method>
 		<method name="get_density" qualifiers="const">
 			<return type="float" />
@@ -104,6 +110,12 @@
 				Returns the stored [member thermal_conductivity]. Use [method has_thermal_conductivity] to check whether it is set.
 			</description>
 		</method>
+		<method name="get_volume_stiffness_factor" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the stored [member volume_stiffness_factor].
+			</description>
+		</method>
 		<method name="has_density">
 			<return type="bool" />
 			<description>Returns whether [member density] is explicitly set rather than inherited.</description>
@@ -139,6 +151,12 @@
 		<method name="has_thermal_conductivity">
 			<return type="bool" />
 			<description>Returns whether [member thermal_conductivity] is explicitly set rather than inherited.</description>
+		</method>
+		<method name="has_volume_stiffness_factor" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns whether [member volume_stiffness_factor] is explicitly set.
+			</description>
 		</method>
 		<method name="set_density">
 			<return type="void" />
@@ -185,6 +203,13 @@
 			<param index="0" name="thermal_conductivity" type="float" />
 			<description>Explicitly sets [member thermal_conductivity]. Admission validation is performed by the selected server.</description>
 		</method>
+		<method name="set_volume_stiffness_factor">
+			<return type="void" />
+			<param index="0" name="volume_stiffness_factor" type="float" />
+			<description>
+				Sets [member volume_stiffness_factor]. The value must be finite and nonnegative.
+			</description>
+		</method>
 	</methods>
 	<members>
 		<member name="absorbent" type="bool" setter="set_absorbent" getter="is_absorbent" default="false">
@@ -194,14 +219,20 @@
 			The body's bounciness. Values range from [code]0[/code] (no bounce) to [code]1[/code] (full bounciness).
 			[b]Note:[/b] Even with [member bounce] set to [code]1.0[/code], some energy will be lost over time due to linear and angular damping. To have a physics body that preserves all its energy over time, set [member bounce] to [code]1.0[/code], the body's linear damp mode to [b]Replace[/b] (if applicable), its linear damp to [code]0.0[/code], its angular damp mode to [b]Replace[/b] (if applicable), and its angular damp to [code]0.0[/code].
 		</member>
+		<member name="damping" type="Curve" setter="set_damping" getter="get_damping">
+			Mechanical damping in pascal-seconds as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
+		</member>
 		<member name="density" type="Variant" setter="_set_density" getter="_get_density" default="0.0">Assigned density. Mechanical mass overrides do not change this thermal/electrical material density. Unit: kg/m³. Unset initially; use [method has_density] and [method clear_density].</member>
 		<member name="emissivity" type="Variant" setter="_set_emissivity" getter="_get_emissivity" default="0.0">Constant opaque grey-body hemispherical emissivity between [code]0[/code] and [code]1[/code]. Unit: dimensionless. Unset initially; use [method has_emissivity] and [method clear_emissivity].</member>
 		<member name="friction" type="float" setter="set_friction" getter="get_friction" default="1.0">
 			The body's friction. Values range from [code]0[/code] (frictionless) to [code]1[/code] (maximum friction).
 		</member>
+		<member name="hardening_modulus" type="Curve" setter="set_hardening_modulus" getter="get_hardening_modulus">
+			Hardening modulus in pascals as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
+		</member>
 		<member name="latent_heat" type="Variant" setter="_set_latent_heat" getter="_get_latent_heat" default="0.0">Latent heat. Zero gives a zero-width enthalpy plateau. Unit: J/kg. Unset initially; use [method has_latent_heat] and [method clear_latent_heat].</member>
 		<member name="liquid_specific_heat" type="Variant" setter="_set_liquid_specific_heat" getter="_get_liquid_specific_heat" default="0.0">Constant liquid specific heat. Unit: J/(kg K). Unset initially; use [method has_liquid_specific_heat] and [method clear_liquid_specific_heat].</member>
-		<member name="material_revision" type="int" getter="get_material_revision">Read-only content revision, advanced before the changed signal, including edits to the yield stress curve. It is not serialized and is not a physical quantity.</member>
+		<member name="material_revision" type="int" getter="get_material_revision">Read-only content revision, advanced before the changed signal, including edits to the mechanical curves. It is not serialized and is not a physical quantity.</member>
 		<member name="melting_temperature" type="Variant" setter="_set_melting_temperature" getter="_get_melting_temperature" default="0.0">Absolute melting temperature, used with the heat capacities and latent heat to derive enthalpy. Unit: K. Unset initially; use [method has_melting_temperature] and [method clear_melting_temperature].</member>
 		<member name="resistivity" type="Variant" setter="_set_resistivity" getter="_get_resistivity" default="0.0">Electrical resistivity at 293.15 K. Unit: Ω m. Unset initially; use [method has_resistivity] and [method clear_resistivity].</member>
 		<member name="resistivity_temperature_coefficient" type="Variant" setter="_set_resistivity_temperature_coefficient" getter="_get_resistivity_temperature_coefficient" default="0.0">Signed coefficient in resistivity(T) = resistivity * (1 + coefficient * (T - 293.15 K)). Unit: 1/K. Unset initially; use [method has_resistivity_temperature_coefficient] and [method clear_resistivity_temperature_coefficient].</member>
@@ -209,7 +240,19 @@
 			If [code]true[/code], the physics engine will use the friction of the object marked as "rough" when two objects collide. If [code]false[/code], the physics engine will use the lowest friction of all colliding objects instead. If [code]true[/code] for both colliding objects, the physics engine will use the highest friction.
 		</member>
 		<member name="specific_heat" type="Variant" setter="_set_specific_heat" getter="_get_specific_heat" default="0.0">Constant solid specific heat. Unit: J/(kg K). Unset initially; use [method has_specific_heat] and [method clear_specific_heat].</member>
+		<member name="stiffness" type="Curve" setter="set_stiffness" getter="get_stiffness">
+			Stiffness in pascals as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
+		</member>
 		<member name="thermal_conductivity" type="Variant" setter="_set_thermal_conductivity" getter="_get_thermal_conductivity" default="0.0">Constant thermal conductivity. Unit: W/(m K). Unset initially; use [method has_thermal_conductivity] and [method clear_thermal_conductivity].</member>
+		<member name="ultimate_strength_in_compression" type="Curve" setter="set_ultimate_strength_in_compression" getter="get_ultimate_strength_in_compression">
+			Ultimate compressive strength in pascals as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
+		</member>
+		<member name="ultimate_strength_in_tension" type="Curve" setter="set_ultimate_strength_in_tension" getter="get_ultimate_strength_in_tension">
+			Ultimate tensile strength in pascals as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
+		</member>
+		<member name="volume_stiffness_factor" type="Variant" setter="_set_volume_stiffness_factor" getter="_get_volume_stiffness_factor" default="0.0">
+			Nonnegative, dimensionless volume stiffness factor. Use [method has_volume_stiffness_factor] to distinguish an explicit [code]0.0[/code] from an unset value.
+		</member>
 		<member name="yield_stress" type="Curve" setter="set_yield_stress" getter="get_yield_stress">
 			Yield stress in pascals as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
 		</member>
