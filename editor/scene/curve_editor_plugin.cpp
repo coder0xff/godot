@@ -1047,19 +1047,28 @@ void EditorInspectorPluginCurve::parse_begin(Object *p_object) {
 	add_custom_control(editor);
 }
 
-Ref<Curve> MaterialCurveEditor::with_constant(const Ref<Curve> &p_curve, real_t p_value) {
+Ref<Curve> MaterialCurveEditor::with_constant(const Ref<Curve> &p_curve, const String &p_text) {
+	const String text = p_text.strip_edges();
+	if (!text.is_valid_float() || (p_curve.is_valid() && p_curve->get_point_count() != 1)) {
+		return p_curve;
+	}
+	const real_t value = text.to_float();
+	if (!Math::is_finite(value) || (p_curve.is_valid() && p_curve->get_point_position(0).y == value)) {
+		return p_curve;
+	}
+
 	Ref<Curve> replacement;
 	if (p_curve.is_valid()) {
 		replacement = p_curve->duplicate();
-		replacement->set_max_value(MAX(replacement->get_max_value(), p_value));
-		replacement->set_min_value(MIN(replacement->get_min_value(), p_value));
-		replacement->set_point_value(0, p_value);
+		replacement->set_max_value(MAX(replacement->get_max_value(), value));
+		replacement->set_min_value(MIN(replacement->get_min_value(), value));
+		replacement->set_point_value(0, value);
 	} else {
 		replacement.instantiate();
 		replacement->set_max_domain(3000.0);
-		replacement->set_max_value(MAX(1.0, p_value));
-		replacement->set_min_value(MIN(0.0, p_value));
-		replacement->add_point(Vector2(293.0, p_value));
+		replacement->set_max_value(MAX(1.0, value));
+		replacement->set_min_value(MIN(0.0, value));
+		replacement->add_point(Vector2(293.0, value));
 	}
 	return replacement;
 }
@@ -1071,26 +1080,32 @@ class EditorPropertyMaterialCurve : public EditorPropertyResource {
 	LineEdit *constant = nullptr;
 	Ref<Curve> curve;
 
-	void _update_constant() {
+	void _reset_constant_text() {
 		const bool one_point = curve.is_valid() && curve->get_point_count() == 1;
-		constant->set_visible(curve.is_null() || one_point);
+		constant->set_text(one_point ? String::num_scientific(curve->get_point_position(0).y) : String());
+	}
+
+	void _update_constant() {
+		constant->set_visible(curve.is_null() || curve->get_point_count() == 1);
 		if (!constant->has_focus()) {
-			constant->set_text(one_point ? String::num_scientific(curve->get_point_position(0).y) : String());
+			_reset_constant_text();
 		}
 	}
 
-	void _submit(const String &p_text) {
-		const String text = p_text.strip_edges();
-		if (is_read_only() || !text.is_valid_float() || (curve.is_valid() && curve->get_point_count() != 1)) {
+	void _submit() {
+		if (!get_edited_object() || !constant->is_visible_in_tree()) {
 			return;
 		}
-		const real_t value = text.to_float();
-		if (!Math::is_finite(value) || (curve.is_valid() && curve->get_point_position(0).y == value)) {
-			return;
+		const Ref<Curve> current = get_edited_property_value();
+		if (!is_read_only()) {
+			const Ref<Curve> replacement = MaterialCurveEditor::with_constant(current, constant->get_text());
+			if (replacement != current) {
+				// The inspector records the original resource for undo.
+				emit_changed(get_edited_property(), replacement);
+			}
 		}
-		// The inspector records the original resource for undo.
-		emit_changed(get_edited_property(), MaterialCurveEditor::with_constant(curve, value));
 		update_property();
+		_reset_constant_text();
 	}
 
 protected:
@@ -1129,8 +1144,8 @@ public:
 		add_focusable(constant);
 		get_resource_picker()->reparent(row, false);
 
-		constant->connect(SceneStringName(text_submitted), callable_mp(this, &EditorPropertyMaterialCurve::_submit));
-		constant->connect(SceneStringName(focus_exited), callable_mp(this, &EditorPropertyMaterialCurve::_update_constant));
+		constant->connect(SceneStringName(text_submitted), callable_mp(this, &EditorPropertyMaterialCurve::_submit).unbind(1));
+		constant->connect(SceneStringName(focus_exited), callable_mp(this, &EditorPropertyMaterialCurve::_submit));
 	}
 };
 

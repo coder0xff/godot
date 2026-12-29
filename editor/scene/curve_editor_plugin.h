@@ -36,7 +36,7 @@
 #include "scene/resources/curve.h"
 
 namespace MaterialCurveEditor {
-Ref<Curve> with_constant(const Ref<Curve> &p_curve, real_t p_value);
+Ref<Curve> with_constant(const Ref<Curve> &p_curve, const String &p_text);
 }
 
 class EditorSpinSlider;

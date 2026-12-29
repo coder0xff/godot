@@ -123,7 +123,7 @@ TEST_CASE("[RigidBody3D] Automatic mass comes from the server and is omitted whe
 	CHECK_FALSE(saved.contains("\nmass = "));
 }
 
-TEST_CASE("[RigidBody3D] An unavailable automatic mass mode keeps the authored mass and warns once") {
+TEST_CASE("[RigidBody3D] An unsupported server preserves the saved automatic mass mode and warns once") {
 	MassServer server;
 	server.supports_automatic_mass = false;
 	RigidBody3D *body = memnew(RigidBody3D);
@@ -145,16 +145,32 @@ TEST_CASE("[RigidBody3D] An unavailable automatic mass mode keeps the authored m
 	};
 	add_error_handler(&handler);
 	body->set_mass_mode(RigidBody3D::MASS_MODE_AUTO);
+	CHECK(body->get_mass_mode() == RigidBody3D::MASS_MODE_AUTO);
+	CHECK(body->get_mass() == 8.0);
+	body->set_mass_mode(RigidBody3D::MASS_MODE_CUSTOM);
 	body->set_mass_mode(RigidBody3D::MASS_MODE_AUTO);
 	remove_error_handler(&handler);
 
 	CHECK(warnings.count == 1);
 	CHECK(warnings.text.contains("FallbackMass"));
-	CHECK(warnings.text.contains("authored mass"));
-	CHECK(body->get_mass_mode() == RigidBody3D::MASS_MODE_CUSTOM);
-	CHECK(body->get_mass() == 8.0);
-	CHECK(server.mass_writes == 1);
+	CHECK(warnings.text.contains("mass already set on the server"));
+	CHECK(body->get_mass_mode() == RigidBody3D::MASS_MODE_AUTO);
+	CHECK(server.mode == PS3DE::BODY_MASS_MODE_CUSTOM);
+	server.authored_mass = 6.5;
+	CHECK(body->get_mass() == 6.5);
+	CHECK(server.mass_writes == 2);
+	CHECK(server.mode_writes == 2);
+
+	Ref<PackedScene> scene;
+	scene.instantiate();
+	const Error packed = scene->pack(body);
 	memdelete(body);
+	REQUIRE(packed == OK);
+	const String path = TestUtils::get_temp_path("automatic_mass_fallback.tscn");
+	REQUIRE(ResourceSaver::save(scene, path) == OK);
+	const String saved = FileAccess::get_file_as_string(path);
+	CHECK(saved.contains("\nmass_mode = 1"));
+	CHECK_FALSE(saved.contains("\nmass = "));
 }
 
 TEST_CASE("[RigidBody3D] Extension servers can leave both mass-mode methods unimplemented") {

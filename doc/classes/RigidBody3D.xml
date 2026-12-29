@@ -245,7 +245,7 @@
 			The body's mass.
 		</member>
 		<member name="mass_mode" type="int" setter="set_mass_mode" getter="get_mass_mode" enum="RigidBody3D.MassMode" default="0">
-			Selects whether [member mass] is assigned or determined by the physics server. Automatic mass is available only on servers that support it. When the server does not support automatic mass, the body warns once and keeps its assigned mass.
+			Selects whether [member mass] is assigned or determined by the physics server. Automatic mass is available only on servers that support it. When the server does not support automatic mass, the body warns once and uses the mass already set on the server. The scene still stores [constant MASS_MODE_AUTO].
 		</member>
 		<member name="max_contacts_reported" type="int" setter="set_max_contacts_reported" getter="get_max_contacts_reported" default="0">
 			The maximum number of contacts that will be recorded. Requires a value greater than 0 and [member contact_monitor] to be set to [code]true[/code] to start to register contacts. Use [method get_contact_count] to retrieve the count or [method get_colliding_bodies] to retrieve bodies that have been collided with.

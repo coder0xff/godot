@@ -371,11 +371,11 @@ void RigidBody3D::set_mass_mode(MassMode p_mode) {
 	if (result == ERR_UNAVAILABLE) {
 		if (!warned_mass_mode_unsupported) {
 			warned_mass_mode_unsupported = true;
-			WARN_PRINT(vformat("The physics server does not support automatic mass for '%s'. The authored mass of %s kg will be used.", get_name(), mass));
+			WARN_PRINT(vformat("The physics server does not support automatic mass for '%s'. The mass already set on the server will be used.", get_name()));
 		}
-		return;
+	} else {
+		ERR_FAIL_COND_MSG(result != OK, vformat("Could not enable automatic mass for '%s'.", get_name()));
 	}
-	ERR_FAIL_COND_MSG(result != OK, vformat("Could not enable automatic mass for '%s'.", get_name()));
 	mass_mode = MASS_MODE_AUTO;
 	notify_property_list_changed();
 }

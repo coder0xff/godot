@@ -359,7 +359,7 @@ TEST_CASE("[Physics_material] A shared curve reports one change per connected sl
 TEST_CASE("[Physics_material] Editing a constant curve is undoable as a resource assignment") {
 	Ref<PhysicsMaterial> material;
 	material.instantiate();
-	const Ref<Curve> original = MaterialCurveEditor::with_constant(Ref<Curve>(), 4e9);
+	const Ref<Curve> original = MaterialCurveEditor::with_constant(Ref<Curve>(), "4e9");
 	CHECK(original->get_point_count() == 1);
 	CHECK(original->get_point_position(0) == Vector2(293.0, 4e9));
 	CHECK(original->get_min_domain() == 0.0);
@@ -367,10 +367,16 @@ TEST_CASE("[Physics_material] Editing a constant curve is undoable as a resource
 	CHECK(original->get_max_value() >= 4e9);
 	material->set_stiffness(original);
 
-	const Ref<Curve> replacement = MaterialCurveEditor::with_constant(original, 5e9);
+	const Ref<Curve> replacement = MaterialCurveEditor::with_constant(original, "5e9");
 	CHECK(replacement != original);
 	CHECK(replacement->sample(800.0) == real_t(5e9));
 	CHECK(original->sample(800.0) == real_t(4e9));
+	CHECK(MaterialCurveEditor::with_constant(original, "invalid") == original);
+	CHECK(MaterialCurveEditor::with_constant(original, "4e9") == original);
+	CHECK(MaterialCurveEditor::with_constant(Ref<Curve>(), "").is_null());
+	const Ref<Curve> negative = MaterialCurveEditor::with_constant(original, "-0.75");
+	REQUIRE(negative.is_valid());
+	CHECK(negative->sample(800.0) == -0.75);
 
 	UndoRedo history;
 	history.create_action("Set constant stiffness");
