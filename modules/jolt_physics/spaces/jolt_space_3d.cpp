@@ -258,6 +258,9 @@ double JoltSpace3D::get_param(PS3DE::SpaceParameter p_param) const {
 		case PS3DE::SPACE_PARAM_SOLVER_ITERATIONS: {
 			return SPACE_DEFAULT_SOLVER_ITERATIONS;
 		}
+		case PS3DE::SPACE_PARAM_LOSS: {
+			return 0.0;
+		}
 		default: {
 			ERR_FAIL_V_MSG(0.0, vformat("Unhandled space parameter: '%d'. This should not happen. Please report this.", p_param));
 		}
@@ -289,6 +292,9 @@ void JoltSpace3D::set_param(PS3DE::SpaceParameter p_param, double p_value) {
 		} break;
 		case PS3DE::SPACE_PARAM_SOLVER_ITERATIONS: {
 			WARN_PRINT("Space-specific solver iterations is not supported when using Jolt Physics. Any such value will be ignored.");
+		} break;
+		case PS3DE::SPACE_PARAM_LOSS: {
+			WARN_PRINT("Space-specific loss is not supported when using Jolt Physics. Any such value will be ignored.");
 		} break;
 		default: {
 			ERR_FAIL_MSG(vformat("Unhandled space parameter: '%d'. This should not happen. Please report this.", p_param));

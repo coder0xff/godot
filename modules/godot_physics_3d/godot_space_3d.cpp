@@ -1200,6 +1200,9 @@ void GodotSpace3D::set_param(PS3DE::SpaceParameter p_param, real_t p_value) {
 		case PS3DE::SPACE_PARAM_SOLVER_ITERATIONS:
 			solver_iterations = p_value;
 			break;
+		case PS3DE::SPACE_PARAM_LOSS:
+			loss = p_value;
+			break;
 	}
 }
 
@@ -1221,6 +1224,8 @@ real_t GodotSpace3D::get_param(PS3DE::SpaceParameter p_param) const {
 			return body_time_to_sleep;
 		case PS3DE::SPACE_PARAM_SOLVER_ITERATIONS:
 			return solver_iterations;
+		case PS3DE::SPACE_PARAM_LOSS:
+			return loss;
 	}
 	return 0;
 }
