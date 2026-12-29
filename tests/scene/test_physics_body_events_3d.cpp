@@ -66,6 +66,7 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "servers/physics_3d/physics_server_3d_extension.h"
 #include "servers/physics_3d/physics_server_3d_wrap_mt.h"
 #include "servers/rendering/renderer_scene_cull.h"
+#include "servers/rendering/rendering_server.h"
 
 #ifdef MODULE_GDSCRIPT_ENABLED
 #include "modules/gdscript/gdscript.h"

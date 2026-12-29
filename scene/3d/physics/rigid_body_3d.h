@@ -36,11 +36,9 @@
 
 class PhysicsMaterial;
 
-#ifdef TESTS_ENABLED
 namespace TestPhysicsBodyEvents3D {
 struct BareRigidBody;
 }
-#endif
 
 class RigidBody3D : public PhysicsBody3D {
 	GDCLASS(RigidBody3D, PhysicsBody3D);
@@ -259,9 +257,7 @@ public:
 
 private:
 	friend class RigidBody3DEventListener;
-#ifdef TESTS_ENABLED
 	friend struct TestPhysicsBodyEvents3D::BareRigidBody;
-#endif
 	GDVIRTUAL1R(TypedArray<RigidBody3D>, _create_pieces, const TypedArray<RID> &)
 	GDVIRTUAL3(_crumbled, const PackedVector3Array &, const PackedFloat32Array &, bool)
 
