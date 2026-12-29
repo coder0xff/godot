@@ -187,6 +187,8 @@ public:
 
 	FUNC4(body_add_shape, RID, RID, const Transform3D &, bool);
 	FUNC3(body_set_shape, RID, int, RID);
+	FUNC5R(Error, body_add_shape_with_voxelization, RID, RID, const Transform3D &, bool, const Ref<VoxelizationParameters3D> &);
+	FUNC4R(Error, body_set_shape_with_voxelization, RID, int, RID, const Ref<VoxelizationParameters3D> &);
 	FUNC3(body_set_shape_transform, RID, int, const Transform3D &);
 
 	FUNC1RC(int, body_get_shape_count, RID);

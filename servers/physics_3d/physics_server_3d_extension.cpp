@@ -230,6 +230,8 @@ void PhysicsServer3DExtension::_bind_methods() {
 
 	GDVIRTUAL_BIND(_body_add_shape, "body", "shape", "transform", "disabled");
 	GDVIRTUAL_BIND(_body_set_shape, "body", "shape_idx", "shape");
+	GDVIRTUAL_BIND(_body_add_shape_voxelized, "body", "shape", "transform", "disabled", "voxelization");
+	GDVIRTUAL_BIND(_body_set_shape_voxelized, "body", "shape_idx", "shape", "voxelization");
 	GDVIRTUAL_BIND(_body_set_shape_transform, "body", "shape_idx", "transform");
 	GDVIRTUAL_BIND(_body_set_shape_disabled, "body", "shape_idx", "disabled");
 

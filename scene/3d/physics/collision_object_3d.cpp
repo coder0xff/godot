@@ -626,18 +626,28 @@ Object *CollisionObject3D::shape_owner_get_owner(uint32_t p_owner) const {
 }
 
 void CollisionObject3D::shape_owner_add_shape(uint32_t p_owner, RequiredParam<Shape3D> p_shape) {
-	ERR_FAIL_COND(!shapes.has(p_owner));
 	EXTRACT_PARAM_OR_FAIL(shape, p_shape);
+	_shape_owner_add_shape(p_owner, shape);
+}
 
+Error CollisionObject3D::_shape_owner_add_shape(uint32_t p_owner, const Ref<Shape3D> &p_shape) {
+	ERR_FAIL_COND_V(!shapes.has(p_owner), ERR_INVALID_PARAMETER);
 	ShapeData &sd = shapes[p_owner];
 	ShapeData::ShapeBase s;
 	s.index = total_subshapes;
-	s.shape = shape;
+	s.shape = p_shape;
 
+	Error result = OK;
 	if (area) {
-		PhysicsServer3D::get_singleton()->area_add_shape(rid, shape->get_rid(), sd.xform, sd.disabled);
+		PhysicsServer3D::get_singleton()->area_add_shape(rid, p_shape->get_rid(), sd.xform, sd.disabled);
+	} else if (sd.voxelization.is_valid() && !sd.voxelization->is_unspecified()) {
+		result = PhysicsServer3D::get_singleton()->body_add_shape_with_parameters(rid, p_shape->get_rid(), sd.xform, sd.disabled, sd.voxelization);
+		if (result != OK && result != ERR_UNAVAILABLE) {
+			return result;
+		}
+		s.voxelization_applied = result == OK;
 	} else {
-		PhysicsServer3D::get_singleton()->body_add_shape(rid, shape->get_rid(), sd.xform, sd.disabled);
+		PhysicsServer3D::get_singleton()->body_add_shape(rid, p_shape->get_rid(), sd.xform, sd.disabled);
 	}
 	sd.shapes.push_back(s);
 
@@ -645,6 +655,33 @@ void CollisionObject3D::shape_owner_add_shape(uint32_t p_owner, RequiredParam<Sh
 
 	_update_shape_data(p_owner);
 	update_gizmos();
+	return result;
+}
+
+Error CollisionObject3D::_shape_owner_set_voxelization(uint32_t p_owner, const Ref<VoxelizationParameters3D> &p_voxelization) {
+	ERR_FAIL_COND_V(!shapes.has(p_owner), ERR_INVALID_PARAMETER);
+	if (area) {
+		return OK;
+	}
+	ShapeData &sd = shapes[p_owner];
+	sd.voxelization = p_voxelization;
+	const bool specified = p_voxelization.is_valid() && !p_voxelization->is_unspecified();
+	Error result = OK;
+	for (int i = 0; i < sd.shapes.size(); i++) {
+		ShapeData::ShapeBase &shape = sd.shapes.write[i];
+		if (!specified && !shape.voxelization_applied) {
+			continue;
+		}
+		const Error err = PhysicsServer3D::get_singleton()->body_set_shape_with_parameters(rid, shape.index, shape.shape->get_rid(), p_voxelization);
+		if (err != OK && err != ERR_UNAVAILABLE) {
+			return err;
+		}
+		shape.voxelization_applied = specified && err == OK;
+		if (err != OK) {
+			result = err;
+		}
+	}
+	return result;
 }
 
 int CollisionObject3D::shape_owner_get_shape_count(uint32_t p_owner) const {

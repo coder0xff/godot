@@ -86,8 +86,9 @@ void CollisionShape3D::_notification(int p_what) {
 			collision_object = Object::cast_to<CollisionObject3D>(get_parent());
 			if (collision_object) {
 				owner_id = collision_object->create_shape_owner(this);
+				collision_object->_shape_owner_set_voxelization(owner_id, voxelization);
 				if (shape.is_valid()) {
-					collision_object->shape_owner_add_shape(owner_id, shape);
+					collision_object->_shape_owner_add_shape(owner_id, shape);
 				}
 
 				_update_in_shape_owner();
@@ -167,6 +168,8 @@ void CollisionShape3D::_bind_methods() {
 #endif
 	ClassDB::bind_method(D_METHOD("set_shape", "shape"), &CollisionShape3D::set_shape);
 	ClassDB::bind_method(D_METHOD("get_shape"), &CollisionShape3D::get_shape);
+	ClassDB::bind_method(D_METHOD("set_voxelization", "voxelization"), &CollisionShape3D::set_voxelization);
+	ClassDB::bind_method(D_METHOD("get_voxelization"), &CollisionShape3D::get_voxelization);
 	ClassDB::bind_method(D_METHOD("set_disabled", "enable"), &CollisionShape3D::set_disabled);
 	ClassDB::bind_method(D_METHOD("is_disabled"), &CollisionShape3D::is_disabled);
 
@@ -177,6 +180,7 @@ void CollisionShape3D::_bind_methods() {
 	// but list generic Shape3D last to allow extended types to show up at the end.
 	// Keep the order roughly in sync with CollisionShape2D's `shape` property.
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "shape", PROPERTY_HINT_RESOURCE_TYPE, "BoxShape3D,SphereShape3D,CapsuleShape3D,CylinderShape3D,SeparationRayShape3D,HeightMapShape3D,WorldBoundaryShape3D,ConvexPolygonShape3D,ConcavePolygonShape3D,Shape3D", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_EDITOR_INSTANTIATE_OBJECT), "set_shape", "get_shape");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "voxelization", PROPERTY_HINT_RESOURCE_TYPE, "VoxelizationParameters3D"), "set_voxelization", "get_voxelization");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "disabled"), "set_disabled", "is_disabled");
 
 	ClassDB::bind_method(D_METHOD("set_debug_color", "color"), &CollisionShape3D::set_debug_color);
@@ -223,7 +227,7 @@ void CollisionShape3D::set_shape(const Ref<Shape3D> &p_shape) {
 	if (collision_object) {
 		collision_object->shape_owner_clear_shapes(owner_id);
 		if (shape.is_valid()) {
-			collision_object->shape_owner_add_shape(owner_id, shape);
+			collision_object->_shape_owner_add_shape(owner_id, shape);
 		}
 	}
 
@@ -236,6 +240,34 @@ void CollisionShape3D::set_shape(const Ref<Shape3D> &p_shape) {
 
 Ref<Shape3D> CollisionShape3D::get_shape() const {
 	return shape;
+}
+
+void CollisionShape3D::set_voxelization(const Ref<VoxelizationParameters3D> &p_voxelization) {
+	if (voxelization == p_voxelization) {
+		return;
+	}
+	if (voxelization.is_valid()) {
+		voxelization->disconnect_changed(callable_mp(this, &CollisionShape3D::_voxelization_changed));
+	}
+	voxelization = p_voxelization;
+	if (voxelization.is_valid()) {
+		voxelization->connect_changed(callable_mp(this, &CollisionShape3D::_voxelization_changed));
+	}
+	_voxelization_changed();
+}
+
+Ref<VoxelizationParameters3D> CollisionShape3D::get_voxelization() const {
+	return voxelization;
+}
+
+void CollisionShape3D::_voxelization_changed() {
+	if (!collision_object) {
+		return;
+	}
+	collision_object->_shape_owner_set_voxelization(owner_id, voxelization);
+	if (shape.is_valid() && collision_object->shape_owner_get_shape_count(owner_id) == 0) {
+		collision_object->_shape_owner_add_shape(owner_id, shape);
+	}
 }
 
 void CollisionShape3D::set_disabled(bool p_disabled) {
@@ -331,4 +363,7 @@ CollisionShape3D::CollisionShape3D() {
 }
 
 CollisionShape3D::~CollisionShape3D() {
+	if (voxelization.is_valid()) {
+		voxelization->disconnect_changed(callable_mp(this, &CollisionShape3D::_voxelization_changed));
+	}
 }

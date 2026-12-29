@@ -301,6 +301,23 @@ public:
 
 	EXBIND4(body_add_shape, RID, RID, const Transform3D &, bool)
 	EXBIND3(body_set_shape, RID, int, RID)
+	GDVIRTUAL5(_body_add_shape_voxelized, RID, RID, Transform3D, bool, Ref<VoxelizationParameters3D>)
+	GDVIRTUAL4(_body_set_shape_voxelized, RID, int, RID, Ref<VoxelizationParameters3D>)
+
+	Error body_add_shape_with_voxelization(RID p_body, RID p_shape, const Transform3D &p_transform, bool p_disabled, const Ref<VoxelizationParameters3D> &p_voxelization) override {
+		if (GDVIRTUAL_IS_OVERRIDDEN(_body_set_shape_voxelized) && GDVIRTUAL_CALL(_body_add_shape_voxelized, p_body, p_shape, p_transform, p_disabled, p_voxelization)) {
+			return OK;
+		}
+		return PhysicsServer3D::body_add_shape_with_voxelization(p_body, p_shape, p_transform, p_disabled, p_voxelization);
+	}
+
+	Error body_set_shape_with_voxelization(RID p_body, int p_shape_idx, RID p_shape, const Ref<VoxelizationParameters3D> &p_voxelization) override {
+		if (GDVIRTUAL_IS_OVERRIDDEN(_body_add_shape_voxelized) && GDVIRTUAL_CALL(_body_set_shape_voxelized, p_body, p_shape_idx, p_shape, p_voxelization)) {
+			return OK;
+		}
+		return PhysicsServer3D::body_set_shape_with_voxelization(p_body, p_shape_idx, p_shape, p_voxelization);
+	}
+
 	EXBIND3(body_set_shape_transform, RID, int, const Transform3D &)
 	EXBIND3(body_set_shape_disabled, RID, int, bool)
 

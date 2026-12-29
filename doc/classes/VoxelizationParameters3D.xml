@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VoxelizationParameters3D" inherits="Resource" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		The cell size, orientation and position of a body shape's voxelization grid.
+	</brief_description>
+	<description>
+		Use this resource with [member CollisionShape3D.voxelization] or pass it to [method PhysicsServer3D.body_add_shape] and [method PhysicsServer3D.body_set_shape]. Each mode is explicit. Assigning [code]null[/code] leaves all parameters unspecified.
+		Changing a value replaces the shape of every body [CollisionShape3D] that holds the resource. A supporting backend discretizes each affected shape anew and reifies its whole body, including a body that has run or broken. To change one shape, give it its own resource.
+		[method PhysicsServer3D.body_add_shape] and [method PhysicsServer3D.body_set_shape] copy the values. To update a body made with [RID]s, call [method PhysicsServer3D.body_set_shape] again.
+		Invalid specified values, such as a nonpositive pitch or a zero face direction, are reported by name and the shape addition or replacement is refused.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="face_direction" type="Vector3" setter="set_face_direction" getter="get_face_direction" default="Vector3(0, 1, 0)">
+			The nonzero direction in [constant ORIENTATION_FACE_DIRECTION] mode.
+		</member>
+		<member name="orientation_mode" type="int" setter="set_orientation_mode" getter="get_orientation_mode" enum="VoxelizationParameters3D.OrientationMode" default="0">
+			Selects how the orientation of the voxel grid is specified.
+		</member>
+		<member name="pitch" type="float" setter="set_pitch" getter="get_pitch" default="0.1">
+			The exact or maximum pitch in meters, as selected by [member pitch_mode].
+		</member>
+		<member name="pitch_mode" type="int" setter="set_pitch_mode" getter="get_pitch_mode" enum="VoxelizationParameters3D.PitchMode" default="0">
+			Selects whether the pitch is exact, a maximum, or left unspecified.
+		</member>
+		<member name="position" type="Vector3" setter="set_position" getter="get_position" default="Vector3(0, 0, 0)">
+			The position in meters of a cell corner or center, as selected by [member position_mode]. Each fixed axis supplies one coordinate.
+		</member>
+		<member name="position_fixed_x" type="bool" setter="set_position_fixed_x" getter="is_position_fixed_x" default="false">
+			If [code]true[/code], supplies the X coordinate of [member position].
+		</member>
+		<member name="position_fixed_y" type="bool" setter="set_position_fixed_y" getter="is_position_fixed_y" default="false">
+			If [code]true[/code], supplies the Y coordinate of [member position].
+		</member>
+		<member name="position_fixed_z" type="bool" setter="set_position_fixed_z" getter="is_position_fixed_z" default="false">
+			If [code]true[/code], supplies the Z coordinate of [member position].
+		</member>
+		<member name="position_mode" type="int" setter="set_position_mode" getter="get_position_mode" enum="VoxelizationParameters3D.PositionMode" default="0">
+			Selects whether the specified position locates a cell corner or center.
+		</member>
+		<member name="quaternion" type="Quaternion" setter="set_quaternion" getter="get_quaternion" default="Quaternion(0, 0, 0, 1)">
+			The nonzero quaternion in [constant ORIENTATION_QUATERNION] mode.
+		</member>
+		<member name="rotation" type="Vector3" setter="set_rotation" getter="get_rotation" default="Vector3(0, 0, 0)">
+			The Euler angles in radians. The inspector displays them in degrees. Each fixed axis supplies one angle.
+		</member>
+		<member name="rotation_fixed_x" type="bool" setter="set_rotation_fixed_x" getter="is_rotation_fixed_x" default="false">
+			If [code]true[/code], supplies the X angle of [member rotation].
+		</member>
+		<member name="rotation_fixed_y" type="bool" setter="set_rotation_fixed_y" getter="is_rotation_fixed_y" default="false">
+			If [code]true[/code], supplies the Y angle of [member rotation].
+		</member>
+		<member name="rotation_fixed_z" type="bool" setter="set_rotation_fixed_z" getter="is_rotation_fixed_z" default="false">
+			If [code]true[/code], supplies the Z angle of [member rotation].
+		</member>
+		<member name="rotation_order" type="int" setter="set_rotation_order" getter="get_rotation_order" enum="@GlobalScope.EulerOrder" default="2">
+			The order of Euler rotations in [constant ORIENTATION_EULER] mode.
+		</member>
+	</members>
+	<constants>
+		<constant name="PITCH_UNSPECIFIED" value="0" enum="PitchMode">
+			The backend chooses the pitch.
+		</constant>
+		<constant name="PITCH_EXACT" value="1" enum="PitchMode">
+			Uses [member pitch] as the exact pitch.
+		</constant>
+		<constant name="PITCH_MAXIMUM" value="2" enum="PitchMode">
+			Uses [member pitch] as the maximum allowed pitch.
+		</constant>
+		<constant name="ORIENTATION_UNSPECIFIED" value="0" enum="OrientationMode">
+			The backend chooses the grid orientation.
+		</constant>
+		<constant name="ORIENTATION_EULER" value="1" enum="OrientationMode">
+			Uses the fixed Euler angles in [member rotation].
+		</constant>
+		<constant name="ORIENTATION_FACE_DIRECTION" value="2" enum="OrientationMode">
+			Uses [member face_direction] to specify a cell face's direction.
+		</constant>
+		<constant name="ORIENTATION_QUATERNION" value="3" enum="OrientationMode">
+			Uses [member quaternion] to specify the grid orientation.
+		</constant>
+		<constant name="POSITION_UNSPECIFIED" value="0" enum="PositionMode">
+			The backend chooses the grid position.
+		</constant>
+		<constant name="POSITION_CELL_CORNER" value="1" enum="PositionMode">
+			The fixed coordinates specify a cell corner.
+		</constant>
+		<constant name="POSITION_CELL_CENTER" value="2" enum="PositionMode">
+			The fixed coordinates specify a cell center.
+		</constant>
+	</constants>
+</class>

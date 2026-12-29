@@ -42,5 +42,8 @@
 		<member name="shape" type="Shape3D" setter="set_shape" getter="get_shape">
 			The actual shape owned by this collision shape.
 		</member>
+		<member name="voxelization" type="VoxelizationParameters3D" setter="set_voxelization" getter="get_voxelization">
+			The voxelization parameters passed to a supporting backend when this shape is added to a body. A change replaces the shape at its current index. This property is ignored on area shapes.
+		</member>
 	</members>
 </class>

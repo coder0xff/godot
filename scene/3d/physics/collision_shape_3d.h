@@ -32,12 +32,16 @@
 
 #include "scene/3d/node_3d.h"
 #include "scene/resources/3d/shape_3d.h"
+#include "servers/physics_3d/voxelization_parameters_3d.h"
 
 class CollisionObject3D;
 class CollisionShape3D : public Node3D {
 	GDCLASS(CollisionShape3D, Node3D);
 
 	Ref<Shape3D> shape;
+	Ref<VoxelizationParameters3D> voxelization;
+
+	void _voxelization_changed();
 
 	uint32_t owner_id = 0;
 	CollisionObject3D *collision_object = nullptr;
@@ -74,6 +78,9 @@ public:
 
 	void set_shape(const Ref<Shape3D> &p_shape);
 	Ref<Shape3D> get_shape() const;
+
+	void set_voxelization(const Ref<VoxelizationParameters3D> &p_voxelization);
+	Ref<VoxelizationParameters3D> get_voxelization() const;
 
 	void set_disabled(bool p_disabled);
 	bool is_disabled() const;

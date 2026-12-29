@@ -58,6 +58,53 @@ bool PhysicsServer3D::debug_is_enabled() const {
 #endif
 }
 
+void PhysicsServer3D::_body_add_shape(RID p_body, RID p_shape, const Transform3D &p_transform, bool p_disabled, const Ref<VoxelizationParameters3D> &p_voxelization) {
+	body_add_shape_with_parameters(p_body, p_shape, p_transform, p_disabled, p_voxelization);
+}
+
+void PhysicsServer3D::_body_set_shape(RID p_body, int p_shape_idx, RID p_shape, const Ref<VoxelizationParameters3D> &p_voxelization) {
+	body_set_shape_with_parameters(p_body, p_shape_idx, p_shape, p_voxelization);
+}
+
+Error PhysicsServer3D::body_add_shape_with_parameters(RID p_body, RID p_shape, const Transform3D &p_transform, bool p_disabled, const Ref<VoxelizationParameters3D> &p_voxelization) {
+	if (p_voxelization.is_null() || p_voxelization->is_unspecified()) {
+		body_add_shape(p_body, p_shape, p_transform, p_disabled);
+		return OK;
+	}
+	Error err = p_voxelization->validate();
+	if (err != OK) {
+		return err;
+	}
+	return body_add_shape_with_voxelization(p_body, p_shape, p_transform, p_disabled, p_voxelization->copy());
+}
+
+Error PhysicsServer3D::body_set_shape_with_parameters(RID p_body, int p_shape_idx, RID p_shape, const Ref<VoxelizationParameters3D> &p_voxelization) {
+	if (p_voxelization.is_null() || p_voxelization->is_unspecified()) {
+		body_set_shape(p_body, p_shape_idx, p_shape);
+		return OK;
+	}
+	Error err = p_voxelization->validate();
+	if (err != OK) {
+		return err;
+	}
+	return body_set_shape_with_voxelization(p_body, p_shape_idx, p_shape, p_voxelization->copy());
+}
+
+Error PhysicsServer3D::body_add_shape_with_voxelization(RID p_body, RID p_shape, const Transform3D &p_transform, bool p_disabled, const Ref<VoxelizationParameters3D> &p_voxelization) {
+	body_add_shape(p_body, p_shape, p_transform, p_disabled);
+	return ERR_UNAVAILABLE;
+}
+
+Error PhysicsServer3D::body_set_shape_with_voxelization(RID p_body, int p_shape_idx, RID p_shape, const Ref<VoxelizationParameters3D> &p_voxelization) {
+	body_set_shape(p_body, p_shape_idx, p_shape);
+	return ERR_UNAVAILABLE;
+}
+
+void PhysicsServer3D::_bind_compatibility_methods() {
+	ClassDB::bind_compatibility_method(D_METHOD("body_add_shape", "body", "shape", "transform", "disabled"), &PhysicsServer3D::body_add_shape, DEFVAL(Transform3D()), DEFVAL(false));
+	ClassDB::bind_compatibility_method(D_METHOD("body_set_shape", "body", "shape_idx", "shape"), &PhysicsServer3D::body_set_shape);
+}
+
 bool PhysicsServer3D::_body_test_motion(RID p_body, RequiredParam<PhysicsTestMotionParameters3D> p_parameters, const Ref<PhysicsTestMotionResult3D> &p_result) {
 	EXTRACT_PARAM_OR_FAIL_V(parameters, p_parameters, false);
 
@@ -178,8 +225,8 @@ void PhysicsServer3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("body_set_collision_priority", "body", "priority"), &PhysicsServer3D::body_set_collision_priority);
 	ClassDB::bind_method(D_METHOD("body_get_collision_priority", "body"), &PhysicsServer3D::body_get_collision_priority);
 
-	ClassDB::bind_method(D_METHOD("body_add_shape", "body", "shape", "transform", "disabled"), &PhysicsServer3D::body_add_shape, DEFVAL(Transform3D()), DEFVAL(false));
-	ClassDB::bind_method(D_METHOD("body_set_shape", "body", "shape_idx", "shape"), &PhysicsServer3D::body_set_shape);
+	ClassDB::bind_method(D_METHOD("body_add_shape", "body", "shape", "transform", "disabled", "voxelization"), &PhysicsServer3D::_body_add_shape, DEFVAL(Transform3D()), DEFVAL(false), DEFVAL(Ref<VoxelizationParameters3D>()));
+	ClassDB::bind_method(D_METHOD("body_set_shape", "body", "shape_idx", "shape", "voxelization"), &PhysicsServer3D::_body_set_shape, DEFVAL(Ref<VoxelizationParameters3D>()));
 	ClassDB::bind_method(D_METHOD("body_set_shape_transform", "body", "shape_idx", "transform"), &PhysicsServer3D::body_set_shape_transform);
 	ClassDB::bind_method(D_METHOD("body_set_shape_disabled", "body", "shape_idx", "disabled"), &PhysicsServer3D::body_set_shape_disabled);
 

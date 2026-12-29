@@ -227,6 +227,17 @@
 			<description>
 			</description>
 		</method>
+		<method name="_body_add_shape_voxelized" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="shape" type="RID" />
+			<param index="2" name="transform" type="Transform3D" />
+			<param index="3" name="disabled" type="bool" />
+			<param index="4" name="voxelization" type="VoxelizationParameters3D" />
+			<description>
+				Adds a body shape with a copy of its voxelization parameters. Implement this method and [method _body_set_shape_voxelized] to opt in. Calls with unspecified parameters continue to use [method _body_add_shape].
+			</description>
+		</method>
 		<method name="_body_apply_central_force" qualifiers="virtual required">
 			<return type="void" />
 			<param index="0" name="body" type="RID" />
@@ -570,6 +581,16 @@
 			<param index="1" name="shape_idx" type="int" />
 			<param index="2" name="transform" type="Transform3D" />
 			<description>
+			</description>
+		</method>
+		<method name="_body_set_shape_voxelized" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="shape_idx" type="int" />
+			<param index="2" name="shape" type="RID" />
+			<param index="3" name="voxelization" type="VoxelizationParameters3D" />
+			<description>
+				Replaces a body shape at an existing index with a copy of its voxelization parameters. Implement this method and [method _body_add_shape_voxelized] to opt in. Calls with unspecified parameters continue to use [method _body_set_shape].
 			</description>
 		</method>
 		<method name="_body_set_space" qualifiers="virtual required">

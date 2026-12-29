@@ -37,6 +37,7 @@
 #include "servers/physics_3d/physics_server_3d_types.h"
 #include "servers/physics_3d/queries/physics_testmotion_query_parameters_3d.h"
 #include "servers/physics_3d/queries/physics_testmotion_query_result_3d.h"
+#include "servers/physics_3d/voxelization_parameters_3d.h"
 
 class PhysicsDirectSpaceState3D;
 template <typename T>
@@ -53,6 +54,8 @@ class PhysicsServer3D : public Object {
 
 	static PhysicsServer3D *singleton;
 
+	void _body_add_shape(RID p_body, RID p_shape, const Transform3D &p_transform, bool p_disabled, const Ref<VoxelizationParameters3D> &p_voxelization);
+	void _body_set_shape(RID p_body, int p_shape_idx, RID p_shape, const Ref<VoxelizationParameters3D> &p_voxelization);
 	virtual bool _body_test_motion(RID p_body, RequiredParam<PhysicsTestMotionParameters3D> p_parameters, const Ref<PhysicsTestMotionResult3D> &p_result = Ref<PhysicsTestMotionResult3D>());
 
 #ifdef DEBUG_ENABLED
@@ -61,6 +64,7 @@ class PhysicsServer3D : public Object {
 
 protected:
 	static void _bind_methods();
+	static void _bind_compatibility_methods();
 
 public:
 	static PhysicsServer3D *get_singleton();
@@ -168,6 +172,11 @@ public:
 
 	virtual void body_add_shape(RID p_body, RID p_shape, const Transform3D &p_transform = Transform3D(), bool p_disabled = false) = 0;
 	virtual void body_set_shape(RID p_body, int p_shape_idx, RID p_shape) = 0;
+	Error body_add_shape_with_parameters(RID p_body, RID p_shape, const Transform3D &p_transform, bool p_disabled, const Ref<VoxelizationParameters3D> &p_voxelization);
+	Error body_set_shape_with_parameters(RID p_body, int p_shape_idx, RID p_shape, const Ref<VoxelizationParameters3D> &p_voxelization);
+	// Dispatch validated copies. ERR_UNAVAILABLE means the old call was used instead.
+	virtual Error body_add_shape_with_voxelization(RID p_body, RID p_shape, const Transform3D &p_transform, bool p_disabled, const Ref<VoxelizationParameters3D> &p_voxelization);
+	virtual Error body_set_shape_with_voxelization(RID p_body, int p_shape_idx, RID p_shape, const Ref<VoxelizationParameters3D> &p_voxelization);
 	virtual void body_set_shape_transform(RID p_body, int p_shape_idx, const Transform3D &p_transform) = 0;
 
 	virtual int body_get_shape_count(RID p_body) const = 0;

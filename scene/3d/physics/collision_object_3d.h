@@ -35,7 +35,9 @@
 #include "scene/3d/node_3d.h"
 #include "scene/resources/3d/shape_3d.h"
 #include "servers/physics_3d/physics_server_3d_enums.h"
+#include "servers/physics_3d/voxelization_parameters_3d.h"
 
+class CollisionShape3D;
 class CollisionObject3D : public Node3D {
 	GDCLASS(CollisionObject3D, Node3D);
 
@@ -49,6 +51,8 @@ public:
 	};
 
 private:
+	friend class CollisionShape3D;
+
 	uint32_t collision_layer = 1;
 	uint32_t collision_mask = 1;
 	real_t collision_priority = 1.0;
@@ -65,10 +69,12 @@ private:
 	struct ShapeData {
 		ObjectID owner_id;
 		Transform3D xform;
+		Ref<VoxelizationParameters3D> voxelization;
 		struct ShapeBase {
 			RID debug_shape;
 			Ref<Shape3D> shape;
 			int index = 0;
+			bool voxelization_applied = false;
 		};
 
 		Vector<ShapeBase> shapes;
@@ -78,6 +84,9 @@ private:
 	int total_subshapes = 0;
 
 	RBMap<uint32_t, ShapeData> shapes;
+
+	Error _shape_owner_add_shape(uint32_t p_owner, const Ref<Shape3D> &p_shape);
+	Error _shape_owner_set_voxelization(uint32_t p_owner, const Ref<VoxelizationParameters3D> &p_voxelization);
 
 	bool only_update_transform_changes = false; // This is used for sync to physics.
 
