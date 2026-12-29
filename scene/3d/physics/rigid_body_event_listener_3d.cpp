@@ -28,8 +28,6 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
-#include "rigid_body_3d.h"
-
 #include "core/object/callable_mp.h"
 #include "core/templates/hash_set.h"
 #include "core/templates/list.h"
@@ -39,6 +37,7 @@
 #include "scene/3d/physics/collision_shape_3d.h"
 #include "scene/3d/physics/computed_collision_shape_3d.h"
 #include "scene/3d/physics/computed_mesh_3d.h"
+#include "scene/3d/physics/rigid_body_3d.h"
 
 #include <memory>
 
