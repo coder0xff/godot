@@ -169,7 +169,7 @@ TEST_CASE("[Physics_material] Fields start unset and explicit flags survive zero
 	CHECK_FALSE(material->has_resistivity());
 	CHECK_FALSE(material->has_resistivity_temperature_coefficient());
 	CHECK_FALSE(material->has_emissivity());
-	CHECK_FALSE(material->has_yield());
+	CHECK(material->get_yield_stress().is_null());
 	int64_t revision = material->get_material_revision();
 	material->set_density(7850.0);
 	CHECK(material->has_density());
@@ -202,48 +202,60 @@ TEST_CASE("[Physics_material] Fields scalars map without display conversions") {
 	CHECK(material->get_emissivity() == 0.8);
 }
 
-TEST_CASE("[Physics_material] Yield is one explicit group and nested changes advance revision") {
+TEST_CASE("[Physics_material] Yield stress accepts an empty Curve and follows its changes") {
 	Ref<PhysicsMaterial> material;
 	material.instantiate();
+	CHECK(material->get_yield_stress().is_null());
 	Ref<Curve> old_curve;
 	old_curve.instantiate();
 	Ref<Curve> curve;
 	curve.instantiate();
-	material->set_yield_curve(old_curve);
-	CHECK(material->has_yield_enabled());
-	CHECK(material->has_yield_stress());
-	material->set_yield_curve(curve);
+	material->set_yield_stress(old_curve);
+	material->set_yield_stress(curve);
+	CHECK(material->get_yield_stress() == curve);
+	CHECK(curve->get_point_count() == 0);
+
 	int64_t revision = material->get_material_revision();
 	old_curve->add_point(Vector2(0, 1));
 	CHECK(material->get_material_revision() == revision);
 	curve->add_point(Vector2(0, 1));
 	CHECK(material->get_material_revision() == revision + 1);
-	material->set_yield_stress(235000000.0);
-	material->set_yield_enabled(true);
-	CHECK(material->is_yield_enabled());
-	CHECK(material->get_yield_stress() == 235000000.0);
-	material->clear_yield_enabled();
-	CHECK_FALSE(material->has_yield());
-	CHECK_FALSE(material->has_yield_curve());
+	curve->set_point_value(0, 0.5);
+	CHECK(material->get_material_revision() == revision + 2);
+
+	material->set_yield_stress(Ref<Curve>());
+	CHECK(material->get_yield_stress().is_null());
 	revision = material->get_material_revision();
 	curve->add_point(Vector2(1, 1));
 	CHECK(material->get_material_revision() == revision);
 }
 
-TEST_CASE("[Physics_material] Serialization retains explicit false zero and unset fields") {
+TEST_CASE("[Physics_material] Yield stress and explicit scalar zero survive serialization") {
 	Ref<PhysicsMaterial> material;
 	material.instantiate();
 	material->set_latent_heat(0.0);
-	material->set_yield_enabled(false);
-	String path = TestUtils::get_temp_path("fields_material.tres");
+	Ref<Curve> yield_stress;
+	yield_stress.instantiate();
+	yield_stress->set_max_domain(3000.0);
+	yield_stress->set_max_value(235000000.0);
+	yield_stress->add_point(Vector2(293.0, 235000000.0));
+	material->set_yield_stress(yield_stress);
+	const String path = TestUtils::get_temp_path("fields_material.tres");
 	REQUIRE(ResourceSaver::save(material, path) == OK);
 	Ref<PhysicsMaterial> restored = ResourceLoader::load(path, "PhysicsMaterial", ResourceLoader::CACHE_MODE_IGNORE);
 	REQUIRE(restored.is_valid());
 	CHECK(restored->has_latent_heat());
 	CHECK(restored->get_latent_heat() == 0.0);
-	CHECK(restored->has_yield());
-	CHECK_FALSE(restored->is_yield_enabled());
 	CHECK_FALSE(restored->has_density());
+	REQUIRE(restored->get_yield_stress().is_valid());
+	CHECK(restored->get_yield_stress()->get_point_position(0) == Vector2(293.0, 235000000.0));
+	CHECK(restored->get_yield_stress()->sample(800.0) == 235000000.0);
+
+	restored->set_yield_stress(Ref<Curve>());
+	REQUIRE(ResourceSaver::save(restored, path) == OK);
+	restored = ResourceLoader::load(path, "PhysicsMaterial", ResourceLoader::CACHE_MODE_IGNORE);
+	REQUIRE(restored.is_valid());
+	CHECK(restored->get_yield_stress().is_null());
 }
 
 TEST_CASE("[Physics_material] Native and optional extension servers keep the legacy default") {
@@ -311,7 +323,6 @@ TEST_CASE("[Physics_material] Static body set changed refusal and clear are tran
 	check_material_node<StaticBody3D>();
 }
 
-
 static int changed_count = 0;
 static PhysicsMaterial *observed_material = nullptr;
 static int64_t observed_revision = 0;
@@ -335,7 +346,7 @@ TEST_CASE("[Physics_material] One changed signal observes the new revision") {
 	CHECK(observed_revision == before + 2);
 	Ref<Curve> curve;
 	curve.instantiate();
-	material->set_yield_curve(curve);
+	material->set_yield_stress(curve);
 	CHECK(changed_count == 3);
 	curve->add_point(Vector2(0, 1));
 	CHECK(changed_count == 4);
@@ -353,24 +364,24 @@ TEST_CASE("[Physics_material] Shared nested Curve refusal retains both authored 
 	Ref<Curve> curve;
 	curve.instantiate();
 	curve->add_point(Vector2(0, 1));
-	material->set_yield_curve(curve);
+	material->set_yield_stress(curve);
 	rigid->set_physics_material_override(material);
 	stationary->set_physics_material_override(material);
 	server->admission = ERR_INVALID_DATA;
 	curve->add_point(Vector2(1, 0.5));
 	CHECK(rigid->get_physics_material_override() == material);
 	CHECK(stationary->get_physics_material_override() == material);
-	for (RID body : {rigid->get_rid(), stationary->get_rid()}) {
+	for (RID body : { rigid->get_rid(), stationary->get_rid() }) {
 		Ref<PhysicsMaterial> snapshot = server->body_get_material(body);
 		REQUIRE(snapshot.is_valid());
-		CHECK(snapshot->get_yield_curve()->get_point_count() == 1);
+		CHECK(snapshot->get_yield_stress()->get_point_count() == 1);
 	}
 	server->admission = OK;
 	curve->add_point(Vector2(0.5, 0.75));
-	for (RID body : {rigid->get_rid(), stationary->get_rid()}) {
+	for (RID body : { rigid->get_rid(), stationary->get_rid() }) {
 		Ref<PhysicsMaterial> snapshot = server->body_get_material(body);
 		REQUIRE(snapshot.is_valid());
-		CHECK(snapshot->get_yield_curve()->get_point_count() == 3);
+		CHECK(snapshot->get_yield_stress()->get_point_count() == 3);
 	}
 	memdelete(rigid);
 	memdelete(stationary);

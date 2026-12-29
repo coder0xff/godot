@@ -55,12 +55,10 @@ class PhysicsMaterial : public Resource {
 	double resistivity = 0.0;
 	double resistivity_temperature_coefficient = 0.0;
 	double emissivity = 0.0;
-	bool yield_enabled = false;
-	double yield_stress = 0.0;
-	Ref<Curve> yield_curve;
+	Ref<Curve> yield_stress;
 
 	void _material_changed(bool p_flags_changed = false);
-	void _yield_curve_changed();
+	void _yield_stress_changed();
 	void _set_fields_set_flags(int64_t p_flags);
 	int64_t _get_fields_set_flags() const { return fields_set_flags; }
 	void _set_density(const Variant &p_value);
@@ -81,12 +79,6 @@ class PhysicsMaterial : public Resource {
 	Variant _get_resistivity_temperature_coefficient() const { return get_resistivity_temperature_coefficient(); }
 	void _set_emissivity(const Variant &p_value);
 	Variant _get_emissivity() const { return get_emissivity(); }
-	void _set_yield_enabled(const Variant &p_value);
-	Variant _get_yield_enabled() const { return is_yield_enabled(); }
-	void _set_yield_stress(const Variant &p_value);
-	Variant _get_yield_stress() const { return get_yield_stress(); }
-	void _set_yield_curve(const Variant &p_value);
-	Variant _get_yield_curve() const { return get_yield_curve(); }
 
 protected:
 	static void _bind_methods();
@@ -103,8 +95,7 @@ public:
 		FIELD_RESISTIVITY = 1 << 6,
 		FIELD_RESISTIVITY_TEMPERATURE_COEFFICIENT = 1 << 7,
 		FIELD_EMISSIVITY = 1 << 8,
-		FIELD_YIELD = 1 << 9,
-		FIELD_ALL = (1 << 10) - 1,
+		FIELD_ALL = (1 << 9) - 1,
 	};
 
 	int64_t get_material_revision() const { return material_revision; }
@@ -154,20 +145,8 @@ public:
 	bool has_emissivity() const { return fields_set_flags & FIELD_EMISSIVITY; }
 	void clear_emissivity();
 
-	void set_yield_enabled(bool p_enabled);
-	bool is_yield_enabled() const { return yield_enabled; }
-	void set_yield_stress(double p_stress);
-	double get_yield_stress() const { return yield_stress; }
-	void set_yield_curve(const Ref<Curve> &p_curve);
-	Ref<Curve> get_yield_curve() const { return yield_curve; }
-	bool has_yield() const { return fields_set_flags & FIELD_YIELD; }
-	bool has_yield_enabled() const { return has_yield(); }
-	bool has_yield_stress() const { return has_yield(); }
-	bool has_yield_curve() const { return has_yield(); }
-	void clear_yield();
-	void clear_yield_enabled() { clear_yield(); }
-	void clear_yield_stress() { clear_yield(); }
-	void clear_yield_curve() { clear_yield(); }
+	void set_yield_stress(const Ref<Curve> &p_curve);
+	Ref<Curve> get_yield_stress() const { return yield_stress; }
 
 	void set_friction(real_t p_val);
 	_FORCE_INLINE_ real_t get_friction() const { return friction; }
