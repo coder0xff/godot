@@ -200,6 +200,9 @@ void PhysicsServer3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("body_get_material", "body"), &PhysicsServer3D::body_get_material);
 
 	ClassDB::bind_method(D_METHOD("body_set_event_listener", "body", "listener"), &PhysicsServer3D::body_set_event_listener);
+	ClassDB::bind_method(D_METHOD("body_claim", "body"), &PhysicsServer3D::body_claim);
+	ClassDB::bind_method(D_METHOD("shape_claim", "shape"), &PhysicsServer3D::shape_claim);
+	ClassDB::bind_method(D_METHOD("mesh_claim", "mesh"), &PhysicsServer3D::mesh_claim);
 
 	ClassDB::bind_method(D_METHOD("body_set_param", "body", "param", "value"), &PhysicsServer3D::body_set_param);
 	ClassDB::bind_method(D_METHOD("body_get_param", "body", "param"), &PhysicsServer3D::body_get_param);

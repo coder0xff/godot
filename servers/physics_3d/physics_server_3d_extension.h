@@ -348,6 +348,24 @@ public:
 		GDVIRTUAL_CALL(_body_set_event_listener, p_body, p_listener, result);
 		return result;
 	}
+	GDVIRTUAL1R(Error, _body_claim, RID)
+	virtual Error body_claim(RID p_body) override {
+		Error result = ERR_UNAVAILABLE;
+		GDVIRTUAL_CALL(_body_claim, p_body, result);
+		return result;
+	}
+	GDVIRTUAL1R(Error, _shape_claim, RID)
+	virtual Error shape_claim(RID p_shape) override {
+		Error result = ERR_UNAVAILABLE;
+		GDVIRTUAL_CALL(_shape_claim, p_shape, result);
+		return result;
+	}
+	GDVIRTUAL1R(Error, _mesh_claim, RID)
+	virtual Error mesh_claim(RID p_mesh) override {
+		Error result = ERR_UNAVAILABLE;
+		GDVIRTUAL_CALL(_mesh_claim, p_mesh, result);
+		return result;
+	}
 
 	EXBIND3(body_set_param, RID, PS3DE::BodyParameter, const Variant &)
 	EXBIND2RC(Variant, body_get_param, RID, PS3DE::BodyParameter)

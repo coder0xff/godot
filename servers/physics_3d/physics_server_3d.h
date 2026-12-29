@@ -205,6 +205,9 @@ public:
 	virtual Ref<Resource> body_get_material(RID p_body) const { return Ref<Resource>(); }
 
 	virtual Error body_set_event_listener(RID p_body, const Ref<PhysicsBodyEventListener3D> &p_listener) { return ERR_UNAVAILABLE; }
+	virtual Error body_claim(RID p_body) { return ERR_UNAVAILABLE; }
+	virtual Error shape_claim(RID p_shape) { return ERR_UNAVAILABLE; }
+	virtual Error mesh_claim(RID p_mesh) { return ERR_UNAVAILABLE; }
 
 	virtual void body_set_param(RID p_body, PS3DE::BodyParameter p_param, const Variant &p_value) = 0;
 	virtual Variant body_get_param(RID p_body, PS3DE::BodyParameter p_param) const = 0;
