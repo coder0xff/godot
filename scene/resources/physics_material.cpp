@@ -146,7 +146,6 @@ void PhysicsMaterial::_bind_methods() {
 	// Persist the explicit flags even when a set value is equal to its dormant zero/false/null.
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "_fields_set_flags", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_INTERNAL), "_set_fields_set_flags", "_get_fields_set_flags");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "material_revision", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY), "", "get_material_revision");
-
 }
 
 void PhysicsMaterial::set_friction(real_t p_val) {
