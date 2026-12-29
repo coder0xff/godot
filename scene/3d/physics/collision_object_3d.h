@@ -58,6 +58,15 @@ private:
 	RID rid;
 	uint32_t callback_lock = 0;
 
+	enum class AdoptionTransform {
+		NONE,
+		LOCAL,
+		GLOBAL,
+	};
+	bool adopted_body = false;
+	AdoptionTransform adoption_transform = AdoptionTransform::NONE;
+	Transform3D adoption_pose;
+
 	DisableMode disable_mode = DISABLE_MODE_REMOVE;
 
 	PS3DE::BodyMode body_mode = PS3DE::BODY_MODE_STATIC;
@@ -86,6 +95,7 @@ private:
 
 	bool capture_input_on_drag = false;
 	bool ray_pickable = true;
+	bool ray_pickable_last_sent = true;
 
 	HashSet<uint32_t> debug_shapes_to_update;
 	int debug_shapes_count = 0;
@@ -102,9 +112,13 @@ private:
 
 	void _apply_disabled();
 	void _apply_enabled();
+	bool _skip_adoption_transform(bool p_entering_world, const Transform3D &p_global_transform);
 
 protected:
 	CollisionObject3D(RID p_rid, bool p_area);
+	void _adopt_body(RID p_body, PS3DE::BodyMode p_mode, const CollisionObject3D &p_original, const Transform3D &p_local_pose);
+	bool _has_adopted_body() const { return adopted_body; }
+	void _update_adoption_pose_from_server();
 
 	_FORCE_INLINE_ void lock_callback() { callback_lock++; }
 	_FORCE_INLINE_ void unlock_callback() {

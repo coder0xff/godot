@@ -153,6 +153,7 @@ void RigidBody3D::_sync_body_state(PhysicsDirectBodyState3D *p_state) {
 		set_ignore_transform_notification(true);
 		set_global_transform(new_transform);
 		set_ignore_transform_notification(false);
+		_update_adoption_pose_from_server();
 	}
 
 	linear_velocity = p_state->get_linear_velocity();
@@ -619,25 +620,25 @@ void RigidBody3D::set_contact_monitor(bool p_enabled) {
 	if (!p_enabled) {
 		ERR_FAIL_COND_MSG(contact_monitor->locked, "Can't disable contact monitoring during in/out callback. Use call_deferred(\"set_contact_monitor\", false) instead.");
 
-		for (const KeyValue<ObjectID, BodyState> &E : contact_monitor->body_map) {
-			//clean up mess
-			Object *obj = ObjectDB::get_instance(E.key);
-			Node *node = Object::cast_to<Node>(obj);
-
-			if (node) {
-				node->disconnect(SceneStringName(tree_entered), callable_mp(this, &RigidBody3D::_body_enter_tree));
-				node->disconnect(SceneStringName(tree_exiting), callable_mp(this, &RigidBody3D::_body_exit_tree));
-			}
-		}
-
-		memdelete(contact_monitor);
-		contact_monitor = nullptr;
+		_clear_contact_monitor();
 	} else {
 		contact_monitor = memnew(ContactMonitor);
 		contact_monitor->locked = false;
 	}
 
 	notify_property_list_changed();
+}
+
+void RigidBody3D::_clear_contact_monitor() {
+	for (const KeyValue<ObjectID, BodyState> &E : contact_monitor->body_map) {
+		Node *node = ObjectDB::get_instance<Node>(E.key);
+		if (node) {
+			node->disconnect(SceneStringName(tree_entered), callable_mp(this, &RigidBody3D::_body_enter_tree));
+			node->disconnect(SceneStringName(tree_exiting), callable_mp(this, &RigidBody3D::_body_exit_tree));
+		}
+	}
+	memdelete(contact_monitor);
+	contact_monitor = nullptr;
 }
 
 bool RigidBody3D::is_contact_monitor_enabled() const {
@@ -840,6 +841,88 @@ void RigidBody3D::_validate_property(PropertyInfo &p_property) const {
 	} else if (!contact_monitor && p_property.name == "max_contacts_reported") {
 		p_property.usage = PROPERTY_USAGE_NO_EDITOR;
 	}
+}
+
+RigidBody3D *RigidBody3D::create_for_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener) {
+	RigidBody3D *node = memnew(RigidBody3D(WithoutBody{}));
+	if (node->adopt_claimed_body(p_body, p_original, p_listener) != OK) {
+		memdelete(node);
+		return nullptr;
+	}
+	return node;
+}
+
+Error RigidBody3D::adopt_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener) {
+	ERR_FAIL_COND_V(p_body.is_null() || p_body == p_original.get_rid() || p_body == get_rid(), ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V(get_parent() || is_inside_tree() || _has_adopted_body(), ERR_ALREADY_IN_USE);
+	ERR_FAIL_COND_V(contact_monitor && contact_monitor->locked, ERR_BUSY);
+	PhysicsServer3D *server = PhysicsServer3D::get_singleton();
+	ERR_FAIL_NULL_V(server, ERR_UNAVAILABLE);
+
+	const Variant pose = server->body_get_state(p_body, PS3DE::BODY_STATE_TRANSFORM);
+	ERR_FAIL_COND_V(pose.get_type() != Variant::TRANSFORM3D, ERR_INVALID_DATA);
+	Transform3D local_pose = pose;
+	const Node3D *parent = Object::cast_to<Node3D>(p_original.get_parent());
+	if (parent && !is_set_as_top_level()) {
+		local_pose = parent->get_global_transform().affine_inverse() * local_pose;
+	}
+
+	const Error registration = server->body_set_event_listener(p_body, p_listener);
+	if (registration != OK) {
+		return registration;
+	}
+
+	const PS3DE::BodyMode mode = server->body_get_mode(p_body);
+	freeze = mode == PS3DE::BODY_MODE_STATIC || mode == PS3DE::BODY_MODE_KINEMATIC;
+	freeze_mode = mode == PS3DE::BODY_MODE_KINEMATIC ? FREEZE_MODE_KINEMATIC : FREEZE_MODE_STATIC;
+	lock_rotation = mode == PS3DE::BODY_MODE_RIGID_LINEAR;
+	locked_axis = 0;
+	const PS3DE::BodyAxis axes[] = {
+		PS3DE::BODY_AXIS_LINEAR_X, PS3DE::BODY_AXIS_LINEAR_Y, PS3DE::BODY_AXIS_LINEAR_Z,
+		PS3DE::BODY_AXIS_ANGULAR_X, PS3DE::BODY_AXIS_ANGULAR_Y, PS3DE::BODY_AXIS_ANGULAR_Z,
+	};
+	for (PS3DE::BodyAxis axis : axes) {
+		if (server->body_is_axis_locked(p_body, axis)) {
+			locked_axis |= axis;
+		}
+	}
+	mass = server->body_get_param(p_body, PS3DE::BODY_PARAM_MASS);
+	inertia = server->body_get_param(p_body, PS3DE::BODY_PARAM_INERTIA);
+	center_of_mass = server->body_get_param(p_body, PS3DE::BODY_PARAM_CENTER_OF_MASS);
+	center_of_mass_mode = CENTER_OF_MASS_MODE_AUTO;
+	gravity_scale = server->body_get_param(p_body, PS3DE::BODY_PARAM_GRAVITY_SCALE);
+	linear_damp = server->body_get_param(p_body, PS3DE::BODY_PARAM_LINEAR_DAMP);
+	angular_damp = server->body_get_param(p_body, PS3DE::BODY_PARAM_ANGULAR_DAMP);
+	linear_damp_mode = DampMode(int(server->body_get_param(p_body, PS3DE::BODY_PARAM_LINEAR_DAMP_MODE)));
+	angular_damp_mode = DampMode(int(server->body_get_param(p_body, PS3DE::BODY_PARAM_ANGULAR_DAMP_MODE)));
+	linear_velocity = server->body_get_state(p_body, PS3DE::BODY_STATE_LINEAR_VELOCITY);
+	angular_velocity = server->body_get_state(p_body, PS3DE::BODY_STATE_ANGULAR_VELOCITY);
+	sleeping = server->body_get_state(p_body, PS3DE::BODY_STATE_SLEEPING);
+	can_sleep = server->body_get_state(p_body, PS3DE::BODY_STATE_CAN_SLEEP);
+	max_contacts_reported = server->body_get_max_contacts_reported(p_body);
+	custom_integrator = server->body_is_omitting_force_integration(p_body);
+	ccd = server->body_is_continuous_collision_detection_enabled(p_body);
+	contact_count = 0;
+	inverse_inertia_tensor = Basis();
+	if (contact_monitor) {
+		_clear_contact_monitor();
+	}
+
+	const Callable reload = callable_mp(this, &RigidBody3D::_reload_physics_characteristics);
+	if (physics_material_override.is_valid()) {
+		physics_material_override->disconnect_changed(reload);
+	}
+	physics_material_override = p_original.physics_material_override;
+	if (physics_material_override.is_valid()) {
+		physics_material_override->connect_changed(reload);
+	}
+
+	_adopt_body(p_body, mode, p_original, local_pose);
+	server->body_set_state_sync_callback(p_body, callable_mp(this, &RigidBody3D::_body_state_changed));
+	return OK;
+}
+
+RigidBody3D::RigidBody3D(WithoutBody) {
 }
 
 RigidBody3D::RigidBody3D() :

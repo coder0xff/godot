@@ -39,6 +39,47 @@
 #include "servers/physics_3d/physics_server_3d.h"
 #include "servers/rendering/rendering_server.h"
 
+#include <cstring>
+
+static bool same_pose_bits(const Transform3D &p_a, const Transform3D &p_b) {
+	for (int row = 0; row < 3; row++) {
+		for (int col = 0; col < 3; col++) {
+			if (std::memcmp(&p_a.basis[row][col], &p_b.basis[row][col], sizeof(real_t)) != 0) {
+				return false;
+			}
+		}
+	}
+	for (int axis = 0; axis < 3; axis++) {
+		if (std::memcmp(&p_a.origin[axis], &p_b.origin[axis], sizeof(real_t)) != 0) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool CollisionObject3D::_skip_adoption_transform(bool p_entering_world, const Transform3D &p_global_transform) {
+	if (adoption_transform == AdoptionTransform::NONE) {
+		return false;
+	}
+	if (adoption_transform == AdoptionTransform::LOCAL && p_entering_world) {
+		if (same_pose_bits(get_transform(), adoption_pose)) {
+			adoption_pose = p_global_transform;
+			adoption_transform = AdoptionTransform::GLOBAL;
+			return true;
+		}
+	} else if (adoption_transform == AdoptionTransform::GLOBAL && same_pose_bits(p_global_transform, adoption_pose)) {
+		return true;
+	}
+	adoption_transform = AdoptionTransform::NONE;
+	return false;
+}
+
+void CollisionObject3D::_update_adoption_pose_from_server() {
+	if (adoption_transform == AdoptionTransform::GLOBAL) {
+		adoption_pose = get_global_transform();
+	}
+}
+
 void CollisionObject3D::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_ENTER_TREE: {
@@ -63,10 +104,11 @@ void CollisionObject3D::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_ENTER_WORLD: {
+			const Transform3D transform = get_global_transform();
 			if (area) {
-				PhysicsServer3D::get_singleton()->area_set_transform(rid, get_global_transform());
-			} else {
-				PhysicsServer3D::get_singleton()->body_set_state(rid, PS3DE::BODY_STATE_TRANSFORM, get_global_transform());
+				PhysicsServer3D::get_singleton()->area_set_transform(rid, transform);
+			} else if (!_skip_adoption_transform(true, transform)) {
+				PhysicsServer3D::get_singleton()->body_set_state(rid, PS3DE::BODY_STATE_TRANSFORM, transform);
 			}
 
 			bool disabled = !is_enabled();
@@ -81,10 +123,12 @@ void CollisionObject3D::_notification(int p_what) {
 				RID space = world_ref->get_space();
 				if (area) {
 					PhysicsServer3D::get_singleton()->area_set_space(rid, space);
-				} else {
+				} else if (!adopted_body || PhysicsServer3D::get_singleton()->body_get_space(rid) != space) {
 					PhysicsServer3D::get_singleton()->body_set_space(rid, space);
 				}
 				_space_changed(space);
+			} else if (adopted_body && PhysicsServer3D::get_singleton()->body_get_space(rid).is_valid()) {
+				_apply_disabled();
 			}
 
 			_update_pickable();
@@ -99,10 +143,11 @@ void CollisionObject3D::_notification(int p_what) {
 				return;
 			}
 
+			const Transform3D transform = get_global_transform();
 			if (area) {
-				PhysicsServer3D::get_singleton()->area_set_transform(rid, get_global_transform());
-			} else {
-				PhysicsServer3D::get_singleton()->body_set_state(rid, PS3DE::BODY_STATE_TRANSFORM, get_global_transform());
+				PhysicsServer3D::get_singleton()->area_set_transform(rid, transform);
+			} else if (!_skip_adoption_transform(false, transform)) {
+				PhysicsServer3D::get_singleton()->body_set_state(rid, PS3DE::BODY_STATE_TRANSFORM, transform);
 			}
 
 			_on_transform_changed();
@@ -345,7 +390,8 @@ void CollisionObject3D::_update_pickable() {
 	bool pickable = ray_pickable && is_visible_in_tree();
 	if (area) {
 		PhysicsServer3D::get_singleton()->area_set_ray_pickable(rid, pickable);
-	} else {
+	} else if (!adopted_body || pickable != ray_pickable_last_sent) {
+		ray_pickable_last_sent = pickable;
 		PhysicsServer3D::get_singleton()->body_set_ray_pickable(rid, pickable);
 	}
 }
@@ -789,7 +835,37 @@ CollisionObject3D::CollisionObject3D() {
 	//set_transform_notify(true);
 }
 
+void CollisionObject3D::_adopt_body(RID p_body, PS3DE::BodyMode p_mode, const CollisionObject3D &p_original, const Transform3D &p_local_pose) {
+	PhysicsServer3D *server = PhysicsServer3D::get_singleton();
+	const RID scratch = rid;
+	rid = p_body;
+	body_mode = p_mode;
+	collision_layer = server->body_get_collision_layer(rid);
+	collision_mask = server->body_get_collision_mask(rid);
+	collision_priority = server->body_get_collision_priority(rid);
+	ray_pickable = p_original.ray_pickable;
+	ray_pickable_last_sent = p_original.ray_pickable_last_sent;
+	disable_mode = p_original.disable_mode;
+	set_visible(p_original.is_visible());
+	set_process_mode(p_original.get_process_mode());
+
+	const bool notify_local = is_local_transform_notification_enabled();
+	set_notify_local_transform(false);
+	set_transform(p_local_pose);
+	set_notify_local_transform(notify_local);
+	adoption_pose = p_local_pose;
+	adoption_transform = AdoptionTransform::LOCAL;
+	adopted_body = true;
+
+	if (scratch.is_valid()) {
+		server->free_rid(scratch);
+	}
+	server->body_attach_object_instance_id(rid, get_instance_id());
+}
+
 CollisionObject3D::~CollisionObject3D() {
-	ERR_FAIL_NULL(PhysicsServer3D::get_singleton());
-	PhysicsServer3D::get_singleton()->free_rid(rid);
+	if (rid.is_valid()) {
+		ERR_FAIL_NULL(PhysicsServer3D::get_singleton());
+		PhysicsServer3D::get_singleton()->free_rid(rid);
+	}
 }

@@ -34,6 +34,9 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 
 #ifndef PHYSICS_3D_DISABLED
 
+#include "core/input/input.h"
+#include "core/input/input_map.h"
+#include "core/object/callable_mp.h"
 #include "core/object/script_instance.h"
 #include "core/os/thread.h"
 #include "core/templates/hash_map.h"
@@ -43,11 +46,30 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "scene/3d/mesh_instance_3d.h"
 #include "scene/3d/physics/computed_collision_shape_3d.h"
 #include "scene/3d/physics/computed_mesh_3d.h"
+#include "scene/3d/physics/rigid_body_3d.h"
 #include "scene/3d/physics/static_body_3d.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/window.h"
 #include "scene/resources/3d/box_shape_3d.h"
+#include "scene/resources/physics_material.h"
+#include "scene/theme/theme_db.h"
+#include "servers/display/accessibility_server_dummy.h"
+#include "servers/display/display_server_headless.h"
 #include "servers/physics_3d/physics_server_3d_dummy.h"
 #include "servers/physics_3d/physics_server_3d_extension.h"
 #include "servers/physics_3d/physics_server_3d_wrap_mt.h"
+
+#ifndef NAVIGATION_2D_DISABLED
+#include "servers/navigation_2d/navigation_server_2d.h"
+#include "servers/navigation_2d/navigation_server_2d_manager.h"
+#endif
+#ifndef NAVIGATION_3D_DISABLED
+#include "servers/navigation_3d/navigation_server_3d.h"
+#include "servers/navigation_3d/navigation_server_3d_manager.h"
+#endif
+#ifndef PHYSICS_2D_DISABLED
+#include "servers/physics_2d/physics_server_2d_dummy.h"
+#endif
 
 namespace TestPhysicsBodyEvents3D {
 
@@ -61,6 +83,7 @@ class RecordingScript : public ScriptInstance {
 public:
 	HashMap<StringName, Variant> returns;
 	Vector<RecordedCall> calls;
+	bool record_unimplemented = false;
 
 	bool set(const StringName &p_name, const Variant &p_value) override { return false; }
 	bool get(const StringName &p_name, Variant &r_value) const override { return false; }
@@ -82,7 +105,7 @@ public:
 
 	Variant callp(const StringName &p_method, const Variant **p_args, int p_argcount, Callable::CallError &r_error) override {
 		const Variant *result = returns.getptr(p_method);
-		if (result == nullptr) {
+		if (result == nullptr && !record_unimplemented) {
 			r_error.error = Callable::CallError::CALL_ERROR_INVALID_METHOD;
 			return Variant();
 		}
@@ -94,8 +117,8 @@ public:
 		}
 		call.on_main_thread = Thread::is_main_thread();
 		calls.push_back(call);
-		r_error.error = Callable::CallError::CALL_OK;
-		return *result;
+		r_error.error = result ? Callable::CallError::CALL_OK : Callable::CallError::CALL_ERROR_INVALID_METHOD;
+		return result ? *result : Variant();
 	}
 };
 
@@ -428,6 +451,232 @@ TEST_CASE("[PhysicsServer3D][Body events] A computed mesh keeps its instance acr
 	CHECK(server.freed == freed_meshes);
 	CHECK_FALSE(server.freed_while_bound);
 	CHECK(server.claimed.is_empty());
+}
+
+class AdoptionScene {
+	Input input;
+	InputMap input_map;
+	DisplayServerHeadless display;
+	AccessibilityServerDummy accessibility;
+#ifndef PHYSICS_2D_DISABLED
+	PhysicsServer2DDummy physics_2d;
+#endif
+#ifndef NAVIGATION_2D_DISABLED
+	NavigationServer2D *navigation_2d = nullptr;
+#endif
+#ifndef NAVIGATION_3D_DISABLED
+	NavigationServer3D *navigation_3d = nullptr;
+#endif
+
+public:
+	SceneTree *tree = nullptr;
+
+	AdoptionScene() {
+#ifndef NAVIGATION_2D_DISABLED
+		navigation_2d = NavigationServer2DManager::get_singleton()->new_default_server();
+#endif
+#ifndef NAVIGATION_3D_DISABLED
+		navigation_3d = NavigationServer3DManager::get_singleton()->new_default_server();
+#endif
+		input_map.load_default();
+		ThemeDB::get_singleton()->initialize_theme();
+		tree = memnew(SceneTree);
+		tree->initialize();
+	}
+
+	~AdoptionScene() {
+		tree->finalize();
+		memdelete(tree);
+		ThemeDB::get_singleton()->finalize_theme();
+#ifndef NAVIGATION_3D_DISABLED
+		memdelete(navigation_3d);
+#endif
+#ifndef NAVIGATION_2D_DISABLED
+		memdelete(navigation_2d);
+#endif
+	}
+};
+
+class AdoptionRecorder : public RecordingScript {
+public:
+	const RID piece = RID::from_uint64(800);
+	const RID space = RID::from_uint64(801);
+	const Transform3D pose = Transform3D(Basis(Vector3(0, 1, 0), 0.19), Vector3(3.125, 4.5, -2.75));
+	const Vector3 velocity = Vector3(2, 3, 4);
+	const Vector3 spin = Vector3(-1, 0, 1);
+	HashMap<int, Variant> params;
+	HashMap<int, Variant> state;
+
+	AdoptionRecorder() {
+		returns.insert("_body_create", RID::from_uint64(802));
+		returns.insert("_space_create", space);
+		for (const char *method : { "_free_rid", "_space_set_active", "_area_set_param", "_body_attach_object_instance_id", "_body_set_mode", "_body_set_state_sync_callback", "_body_set_state", "_body_set_space", "_body_set_ray_pickable" }) {
+			returns.insert(method, Variant());
+		}
+		returns.insert("_body_claim", int(OK));
+		returns.insert("_body_set_event_listener", int(OK));
+		returns.insert("_body_set_material", int(OK));
+		returns.insert("_body_set_param", Variant());
+		returns.insert("_body_get_mode", int(PS3DE::BODY_MODE_RIGID));
+		returns.insert("_body_get_param", Variant());
+		returns.insert("_body_get_state", Variant());
+		returns.insert("_body_get_space", space);
+		returns.insert("_body_get_collision_layer", 8);
+		returns.insert("_body_get_collision_mask", 11);
+		returns.insert("_body_get_collision_priority", 2.5);
+		returns.insert("_body_is_axis_locked", false);
+		returns.insert("_body_get_max_contacts_reported", 6);
+		returns.insert("_body_is_omitting_force_integration", true);
+		returns.insert("_body_is_continuous_collision_detection_enabled", true);
+		params.insert(PS3DE::BODY_PARAM_MASS, 12.5);
+		params.insert(PS3DE::BODY_PARAM_INERTIA, Vector3(11, 12, 13));
+		params.insert(PS3DE::BODY_PARAM_CENTER_OF_MASS, Vector3(0, 0.25, 0));
+		params.insert(PS3DE::BODY_PARAM_GRAVITY_SCALE, 2.0);
+		params.insert(PS3DE::BODY_PARAM_LINEAR_DAMP, 3.0);
+		params.insert(PS3DE::BODY_PARAM_ANGULAR_DAMP, 4.0);
+		params.insert(PS3DE::BODY_PARAM_LINEAR_DAMP_MODE, int(RigidBody3D::DAMP_MODE_REPLACE));
+		params.insert(PS3DE::BODY_PARAM_ANGULAR_DAMP_MODE, int(RigidBody3D::DAMP_MODE_COMBINE));
+		state.insert(PS3DE::BODY_STATE_TRANSFORM, pose);
+		state.insert(PS3DE::BODY_STATE_LINEAR_VELOCITY, velocity);
+		state.insert(PS3DE::BODY_STATE_ANGULAR_VELOCITY, spin);
+		state.insert(PS3DE::BODY_STATE_SLEEPING, true);
+		state.insert(PS3DE::BODY_STATE_CAN_SLEEP, false);
+	}
+
+	Variant callp(const StringName &p_method, const Variant **p_args, int p_argcount, Callable::CallError &r_error) override {
+		const Variant result = RecordingScript::callp(p_method, p_args, p_argcount, r_error);
+		if (p_argcount == 2) {
+			if (p_method == "_body_get_param") {
+				const Variant *value = params.getptr(int(*p_args[1]));
+				return value ? *value : Variant();
+			}
+			if (p_method == "_body_get_state") {
+				const Variant *value = state.getptr(int(*p_args[1]));
+				return value ? *value : Variant();
+			}
+			if (p_method == "_body_is_axis_locked") {
+				return int(*p_args[1]) == PS3DE::BODY_AXIS_ANGULAR_Y;
+			}
+		}
+		return result;
+	}
+};
+
+TEST_CASE("[PhysicsServer3D][Body events] Adoption reads the piece and only registers it") {
+	bool with_scratch = false;
+	bool move_in_ready = false;
+	SUBCASE("Bare sibling") {}
+	SUBCASE("Scripted node with a scratch body") {
+		with_scratch = true;
+	}
+	SUBCASE("A ready callback moves the piece") {
+		move_in_ready = true;
+	}
+
+	PhysicsServer3DExtension server;
+	AdoptionRecorder *recorder = memnew(AdoptionRecorder);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = memnew(Node3D);
+	parent->set_transform(Transform3D(Basis(Vector3(1, 0, 0), 0.37), Vector3(-1.125, 2.5, 0.625)));
+	scene.tree->get_root()->add_child(parent);
+	RigidBody3D *original = memnew(RigidBody3D);
+	parent->add_child(original);
+	original->set_ray_pickable(false);
+	original->set_visible(false);
+	original->set_disable_mode(CollisionObject3D::DISABLE_MODE_KEEP_ACTIVE);
+	original->set_process_mode(Node::PROCESS_MODE_ALWAYS);
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	original->set_physics_material_override(material);
+	scene.tree->flush_transform_notifications();
+
+	const RID scratch = with_scratch ? RID::from_uint64(803) : RID();
+	RigidBody3D *node = nullptr;
+	if (with_scratch) {
+		recorder->returns.insert("_body_create", scratch);
+		node = memnew(RigidBody3D);
+	}
+	recorder->calls.clear();
+	recorder->record_unimplemented = true;
+	CHECK(server.body_claim(recorder->piece) == OK);
+	Ref<PhysicsBodyEventListener3D> listener;
+	listener.instantiate();
+	if (with_scratch) {
+		CHECK(node->adopt_claimed_body(recorder->piece, *original, listener) == OK);
+	} else {
+		node = RigidBody3D::create_for_claimed_body(recorder->piece, *original, listener);
+	}
+	REQUIRE(node != nullptr);
+	if (node == nullptr) {
+		return;
+	}
+	const Transform3D game_pose = Transform3D(Basis(), Vector3(5, 6, 7));
+	if (move_in_ready) {
+		node->connect("ready", callable_mp(node, &Node3D::set_global_transform).bind(game_pose), Object::CONNECT_ONE_SHOT);
+	}
+	parent->add_child(node);
+	scene.tree->flush_transform_notifications();
+
+	CHECK(node->get_rid() == recorder->piece);
+	CHECK(node->get_global_transform().is_equal_approx(move_in_ready ? game_pose : recorder->pose));
+	CHECK(node->get_linear_velocity() == recorder->velocity);
+	CHECK(node->get_angular_velocity() == recorder->spin);
+	CHECK(node->get_mass() == 12.5);
+	CHECK(node->get_inertia() == Vector3(11, 12, 13));
+	CHECK(node->get_center_of_mass() == Vector3(0, 0.25, 0));
+	CHECK(node->get_gravity_scale() == 2.0);
+	CHECK(node->get_linear_damp_mode() == RigidBody3D::DAMP_MODE_REPLACE);
+	CHECK(node->get_angular_damp_mode() == RigidBody3D::DAMP_MODE_COMBINE);
+	CHECK(node->get_linear_damp() == 3.0);
+	CHECK(node->get_angular_damp() == 4.0);
+	CHECK(node->get_collision_layer() == 8);
+	CHECK(node->get_collision_mask() == 11);
+	CHECK(node->get_collision_priority() == 2.5);
+	CHECK(node->get_axis_lock(PS3DE::BODY_AXIS_ANGULAR_Y));
+	CHECK_FALSE(node->get_axis_lock(PS3DE::BODY_AXIS_LINEAR_X));
+	CHECK(node->get_max_contacts_reported() == 6);
+	CHECK(node->is_sleeping());
+	CHECK_FALSE(node->is_able_to_sleep());
+	CHECK(node->is_using_custom_integrator());
+	CHECK(node->is_using_continuous_collision_detection());
+	CHECK_FALSE(node->is_ray_pickable());
+	CHECK_FALSE(node->is_visible());
+	CHECK(node->get_process_mode() == Node::PROCESS_MODE_ALWAYS);
+	CHECK(node->get_disable_mode() == CollisionObject3D::DISABLE_MODE_KEEP_ACTIVE);
+	CHECK(node->get_physics_material_override() == material);
+
+	const Vector<StringName> reads = { "_body_get_state", "_body_get_mode", "_body_get_param", "_body_get_space", "_body_get_collision_layer", "_body_get_collision_mask", "_body_get_collision_priority", "_body_is_axis_locked", "_body_get_max_contacts_reported", "_body_is_omitting_force_integration", "_body_is_continuous_collision_detection_enabled" };
+	const Vector<StringName> registrations = { "_body_claim", "_body_set_event_listener", "_body_attach_object_instance_id", "_body_set_state_sync_callback" };
+	const Array scratch_free = { scratch };
+	const Array authored_move = { recorder->piece, int(PS3DE::BODY_STATE_TRANSFORM), node->get_global_transform() };
+	Vector<StringName> observed_registrations;
+	int scratch_frees = 0;
+	int pose_writes = 0;
+	for (const RecordedCall &call : recorder->calls) {
+		INFO(call.method);
+		if (reads.has(call.method)) {
+			continue;
+		}
+		if (call.method == "_free_rid" && with_scratch && call.arguments == scratch_free) {
+			scratch_frees++;
+			continue;
+		}
+		if (call.method == "_body_set_state" && move_in_ready) {
+			pose_writes++;
+			CHECK(call.arguments == authored_move);
+			continue;
+		}
+		CHECK(registrations.has(call.method));
+		observed_registrations.push_back(call.method);
+		CHECK(call.arguments.size() >= 1);
+		if (!call.arguments.is_empty()) {
+			CHECK(RID(call.arguments[0]) == recorder->piece);
+		}
+	}
+	CHECK(observed_registrations == registrations);
+	CHECK(scratch_frees == int(with_scratch));
+	CHECK(pose_writes == int(move_in_ready));
 }
 
 } // namespace TestPhysicsBodyEvents3D

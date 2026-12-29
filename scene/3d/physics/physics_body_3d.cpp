@@ -54,6 +54,10 @@ void PhysicsBody3D::_bind_methods() {
 	ADD_PROPERTYI(PropertyInfo(Variant::BOOL, "axis_lock_angular_z"), "set_axis_lock", "get_axis_lock", PS3DE::BODY_AXIS_ANGULAR_Z);
 }
 
+PhysicsBody3D::PhysicsBody3D() {
+	_define_ancestry(AncestralClass::PHYSICS_BODY_3D);
+}
+
 PhysicsBody3D::PhysicsBody3D(PS3DE::BodyMode p_mode) :
 		CollisionObject3D(PhysicsServer3D::get_singleton()->body_create(), false) {
 	_define_ancestry(AncestralClass::PHYSICS_BODY_3D);

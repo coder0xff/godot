@@ -244,10 +244,17 @@ public:
 
 	virtual PackedStringArray get_configuration_warnings() const override;
 
+	// The caller transfers the claimed RID only on success. These helpers are for split nodes.
+	static RigidBody3D *create_for_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener);
+	Error adopt_claimed_body(RID p_body, const RigidBody3D &p_original, const Ref<PhysicsBodyEventListener3D> &p_listener);
+
 	RigidBody3D();
 	~RigidBody3D();
 
 private:
+	struct WithoutBody {};
+	explicit RigidBody3D(WithoutBody);
+	void _clear_contact_monitor();
 	void _reload_physics_characteristics();
 	void _apply_physics_characteristics();
 };
