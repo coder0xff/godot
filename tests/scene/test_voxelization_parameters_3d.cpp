@@ -54,8 +54,10 @@ TEST_FORCE_LINK(test_voxelization_parameters_3d)
 
 namespace TestVoxelizationParameters3D {
 
+#ifndef DISABLE_DEPRECATED
 static constexpr uint32_t OLD_ADD_SHAPE_HASH = 3711419014;
 static constexpr uint32_t OLD_SET_SHAPE_HASH = 2310537182;
+#endif
 
 template <typename T>
 struct DeleteObject {
@@ -204,6 +206,7 @@ static void check_parameters(const Ref<VoxelizationParameters3D> &p_cells, doubl
 	CHECK(p_cells->is_position_fixed_z());
 }
 
+#ifndef DISABLE_DEPRECATED
 template <typename... Args>
 static void call_legacy_shape_method(PhysicsServer3D &p_server, const char *p_name, uint32_t p_hash, const Args &...p_args) {
 	const MethodBind *method = ClassDB::get_method_with_compatibility("PhysicsServer3D", p_name, p_hash);
@@ -217,6 +220,7 @@ static void call_legacy_shape_method(PhysicsServer3D &p_server, const char *p_na
 	method->call(&p_server, arguments, sizeof...(p_args), error);
 	CHECK(error.error == Callable::CallError::CALL_OK);
 }
+#endif // DISABLE_DEPRECATED
 
 TEST_CASE("[PhysicsServer3D][Voxelization] Legacy hashes, optional virtuals and RID snapshots") {
 	REQUIRE(PhysicsServer3D::get_singleton() == nullptr);
@@ -230,41 +234,46 @@ TEST_CASE("[PhysicsServer3D][Voxelization] Legacy hashes, optional virtuals and 
 	Ref<VoxelizationParameters3D> empty;
 	empty.instantiate();
 
+#ifndef DISABLE_DEPRECATED
 	call_legacy_shape_method(*server, "body_add_shape", OLD_ADD_SHAPE_HASH, body, shape);
 	call_legacy_shape_method(*server, "body_set_shape", OLD_SET_SHAPE_HASH, body, 0, shape);
+	REQUIRE(recorder->calls.size() == 2);
+	CHECK(recorder->calls[0].method == "_body_add_shape");
+	CHECK(recorder->calls[0].transform == Transform3D());
+	CHECK_FALSE(recorder->calls[0].disabled);
+	CHECK(recorder->calls[1].method == "_body_set_shape");
+	recorder->calls.clear();
+#endif
+
 	server->call("body_add_shape", body, shape, transform, true, empty);
 	server->call("body_set_shape", body, 0, shape);
 	server->call("body_add_shape", body, shape, transform, true, cells);
 	server->call("body_set_shape", body, 1, shape, cells);
 
-	REQUIRE(recorder->calls.size() == 6);
+	REQUIRE(recorder->calls.size() == 4);
 	CHECK(recorder->calls[0].method == "_body_add_shape");
-	CHECK(recorder->calls[0].transform == Transform3D());
-	CHECK_FALSE(recorder->calls[0].disabled);
+	CHECK(recorder->calls[0].transform == transform);
+	CHECK(recorder->calls[0].disabled);
 	CHECK(recorder->calls[1].method == "_body_set_shape");
-	CHECK(recorder->calls[2].method == "_body_add_shape");
+	CHECK(recorder->calls[2].method == "_body_add_shape_voxelized");
+	CHECK(recorder->calls[2].body == body);
+	CHECK(recorder->calls[2].shape == shape);
 	CHECK(recorder->calls[2].transform == transform);
 	CHECK(recorder->calls[2].disabled);
-	CHECK(recorder->calls[3].method == "_body_set_shape");
-	CHECK(recorder->calls[4].method == "_body_add_shape_voxelized");
-	CHECK(recorder->calls[4].body == body);
-	CHECK(recorder->calls[4].shape == shape);
-	CHECK(recorder->calls[4].transform == transform);
-	CHECK(recorder->calls[4].disabled);
-	CHECK(recorder->calls[5].method == "_body_set_shape_voxelized");
-	CHECK(recorder->calls[5].index == 1);
-	CHECK(recorder->calls[4].parameters != cells);
-	CHECK(recorder->calls[5].parameters != cells);
+	CHECK(recorder->calls[3].method == "_body_set_shape_voxelized");
+	CHECK(recorder->calls[3].index == 1);
+	CHECK(recorder->calls[2].parameters != cells);
+	CHECK(recorder->calls[3].parameters != cells);
 	cells->set_pitch(0.02);
-	check_parameters(recorder->calls[4].parameters, 0.05);
-	check_parameters(recorder->calls[5].parameters, 0.05);
+	check_parameters(recorder->calls[2].parameters, 0.05);
+	check_parameters(recorder->calls[3].parameters, 0.05);
 
 	cells->set_pitch(-1.0);
 	ERR_PRINT_OFF;
 	CHECK(server->body_add_shape_with_parameters(body, shape, transform, false, cells) == ERR_INVALID_PARAMETER);
 	CHECK(server->body_set_shape_with_parameters(body, 0, shape, cells) == ERR_INVALID_PARAMETER);
 	ERR_PRINT_ON;
-	CHECK(recorder->calls.size() == 6);
+	CHECK(recorder->calls.size() == 4);
 }
 
 TEST_CASE("[PhysicsServer3D][Voxelization] Threaded wrapper forwards a snapshot") {
@@ -439,9 +448,15 @@ static FallingBody floor_and_body(PhysicsServer3D &p_server, RID p_floor_shape, 
 	p_server.body_set_state(result.floor, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(0, -0.5, 0)));
 	p_server.body_set_state(result.body, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(0, 3, 0)));
 	if (p_legacy) {
+#ifndef DISABLE_DEPRECATED
 		call_legacy_shape_method(p_server, "body_add_shape", OLD_ADD_SHAPE_HASH, result.floor, p_floor_shape);
 		call_legacy_shape_method(p_server, "body_add_shape", OLD_ADD_SHAPE_HASH, result.body, p_box_shape);
 		call_legacy_shape_method(p_server, "body_set_shape", OLD_SET_SHAPE_HASH, result.body, 0, p_box_shape);
+#else
+		p_server.body_add_shape(result.floor, p_floor_shape);
+		p_server.body_add_shape(result.body, p_box_shape);
+		p_server.body_set_shape(result.body, 0, p_box_shape);
+#endif
 	} else {
 		p_server.call("body_add_shape", result.floor, p_floor_shape);
 		p_server.call("body_add_shape", result.body, p_box_shape);

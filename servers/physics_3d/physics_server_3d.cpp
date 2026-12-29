@@ -29,6 +29,7 @@
 /**************************************************************************/
 
 #include "physics_server_3d.h"
+#include "physics_server_3d.compat.inc"
 
 #include "core/config/project_settings.h"
 #include "core/object/class_db.h"
@@ -98,11 +99,6 @@ Error PhysicsServer3D::body_add_shape_with_voxelization(RID p_body, RID p_shape,
 Error PhysicsServer3D::body_set_shape_with_voxelization(RID p_body, int p_shape_idx, RID p_shape, const Ref<VoxelizationParameters3D> &p_voxelization) {
 	body_set_shape(p_body, p_shape_idx, p_shape);
 	return ERR_UNAVAILABLE;
-}
-
-void PhysicsServer3D::_bind_compatibility_methods() {
-	ClassDB::bind_compatibility_method(D_METHOD("body_add_shape", "body", "shape", "transform", "disabled"), &PhysicsServer3D::body_add_shape, DEFVAL(Transform3D()), DEFVAL(false));
-	ClassDB::bind_compatibility_method(D_METHOD("body_set_shape", "body", "shape_idx", "shape"), &PhysicsServer3D::body_set_shape);
 }
 
 bool PhysicsServer3D::_body_test_motion(RID p_body, RequiredParam<PhysicsTestMotionParameters3D> p_parameters, const Ref<PhysicsTestMotionResult3D> &p_result) {

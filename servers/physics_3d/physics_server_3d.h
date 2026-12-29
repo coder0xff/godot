@@ -64,7 +64,10 @@ class PhysicsServer3D : public Object {
 
 protected:
 	static void _bind_methods();
+
+#ifndef DISABLE_DEPRECATED
 	static void _bind_compatibility_methods();
+#endif
 
 public:
 	static PhysicsServer3D *get_singleton();
