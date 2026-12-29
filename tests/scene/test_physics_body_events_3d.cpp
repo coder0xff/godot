@@ -37,6 +37,7 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 #include "core/object/callable_mp.h"
+#include "core/object/class_db.h"
 #include "core/object/message_queue.h"
 #include "core/object/script_instance.h"
 #include "core/os/thread.h"
@@ -173,21 +174,73 @@ TEST_CASE("[PhysicsServer3D][Body events] All listener methods forward their typ
 	const PackedFloat32Array masses = { 0.75f };
 	listener->call("split_piece", body, piece, 0.75);
 	listener->call("split_shape", piece, 4, shape, 1);
-	listener->call("split_mesh", piece, mesh, -1);
+	listener->call("split_mesh", piece, 5, mesh, -1);
 	listener->call("split_ended", body);
-	listener->call("mesh_changed", body, mesh, 2);
+	listener->call("mesh_changed", body, 2, mesh);
 	listener->call("shape_changed", body, 5);
 	listener->call("crumbled", body, positions, masses, true);
 
 	CHECK(recorder->calls.size() == 7);
 	check_call(*recorder, 0, "_split_piece", { body, piece, 0.75 });
 	check_call(*recorder, 1, "_split_shape", { piece, 4, shape, 1 });
-	check_call(*recorder, 2, "_split_mesh", { piece, mesh, -1 });
+	check_call(*recorder, 2, "_split_mesh", { piece, 5, mesh, -1 });
 	check_call(*recorder, 3, "_split_ended", { body });
-	check_call(*recorder, 4, "_mesh_changed", { body, mesh, 2 });
+	check_call(*recorder, 4, "_mesh_changed", { body, 2, mesh });
 	check_call(*recorder, 5, "_shape_changed", { body, 5 });
 	check_call(*recorder, 6, "_crumbled", { body, positions, masses, true });
 }
+
+#ifdef DEBUG_ENABLED
+struct ExpectedVirtual {
+	const char *name;
+	Vector<String> arguments;
+};
+
+static void check_virtual_argument_names(const StringName &p_class, const Vector<ExpectedVirtual> &p_expected) {
+	List<MethodInfo> methods;
+	ClassDB::get_virtual_methods(p_class, &methods, true);
+	REQUIRE(methods.size() == p_expected.size());
+	for (const ExpectedVirtual &expected : p_expected) {
+		INFO(p_class, " ", expected.name);
+		const MethodInfo *match = nullptr;
+		for (const MethodInfo &method : methods) {
+			if (method.name == expected.name) {
+				match = &method;
+				break;
+			}
+		}
+		REQUIRE(match != nullptr);
+		Vector<String> arguments;
+		for (const PropertyInfo &argument : match->arguments) {
+			arguments.push_back(argument.name);
+		}
+		CHECK(arguments == expected.arguments);
+	}
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] ClassDB exposes the Spec argument names in order") {
+	check_virtual_argument_names("PhysicsBodyEventListener3D", {
+																	   { "_crumbled", { "body", "positions", "masses", "emptied" } },
+																	   { "_mesh_changed", { "body", "mesh_idx", "mesh" } },
+																	   { "_shape_changed", { "body", "shape_idx" } },
+																	   { "_split_ended", { "body" } },
+																	   { "_split_mesh", { "piece", "mesh_idx", "mesh", "from_mesh_idx" } },
+																	   { "_split_piece", { "body", "piece", "mass_share" } },
+																	   { "_split_shape", { "piece", "shape_idx", "shape", "from_shape_idx" } },
+															   });
+	check_virtual_argument_names("RigidBody3D", {
+														{ "_create_pieces", { "pieces" } },
+														{ "_crumbled", { "positions", "masses", "emptied" } },
+														{ "_integrate_forces", { "state" } },
+														{ "_mesh_changed", { "mesh_idx", "mesh" } },
+														{ "_shape_changed", { "shape_idx" } },
+														{ "_split_ended", {} },
+														{ "_split_mesh", { "piece", "mesh_idx", "mesh", "from_mesh_idx" } },
+														{ "_split_piece", { "piece", "mass_share" } },
+														{ "_split_shape", { "piece", "shape_idx", "shape", "from_shape_idx" } },
+												});
+}
+#endif // DEBUG_ENABLED
 
 static void check_unavailable(PhysicsServer3D &p_server) {
 	CHECK_FALSE(p_server.has_body_events());
@@ -726,9 +779,13 @@ public:
 	HashMap<RID, uint64_t> object_ids;
 	HashSet<RID> offered;
 	HashSet<RID> outstanding;
+	HashSet<RID> game_owned;
+	HashSet<RID> claims_unavailable;
 	Vector<RID> released;
 	Vector<RID> shape_claims;
 	Vector<RID> mesh_claims;
+	Vector<RID> shape_claim_attempts;
+	Vector<RID> mesh_claim_attempts;
 	Ref<ArrayMesh> render_mesh;
 	RID mesh_instance;
 
@@ -778,6 +835,17 @@ public:
 		} else if (p_method == "_body_get_shape_transform") {
 			return Transform3D();
 		} else if (p_method == "_body_claim" || p_method == "_shape_claim" || p_method == "_mesh_claim") {
+			if (p_method == "_shape_claim") {
+				shape_claim_attempts.push_back(rid);
+			} else if (p_method == "_mesh_claim") {
+				mesh_claim_attempts.push_back(rid);
+			}
+			if (game_owned.has(rid) || outstanding.has(rid)) {
+				return int(ERR_INVALID_PARAMETER);
+			}
+			if (claims_unavailable.has(rid)) {
+				return int(ERR_UNAVAILABLE);
+			}
 			const bool available = offered.has(rid);
 			CHECK(available);
 			if (!available) {
@@ -914,7 +982,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A computed piece keeps its source mesh
 	const Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, body, piece_rid);
 	recorder->offered.insert(mesh_rid);
 	listener->call("split_piece", body, piece_rid, 0.4);
-	listener->call("split_mesh", piece_rid, mesh_rid, 1);
+	listener->call("split_mesh", piece_rid, 0, mesh_rid, 1);
 	listener->call("split_ended", body);
 
 	REQUIRE(parent->get_child_count() == 2);
@@ -1000,6 +1068,94 @@ TEST_CASE("[PhysicsServer3D][Body events] A keeper retains an unfamiliar shape w
 	check_no_shape_replay(*recorder);
 }
 
+TEST_CASE("[PhysicsServer3D][Body events] Game-owned split geometry stays on the piece without computed nodes") {
+	ScriptedServer server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	Ref<BoxShape3D> authored_shape;
+	authored_shape.instantiate();
+
+	const RID body = source->get_rid();
+	const RID piece = RID::from_uint64(1001);
+	const RID shape = authored_shape->get_rid();
+	const RID mesh = RID::from_uint64(1031);
+	server.body_add_shape(body, shape, Transform3D(), false);
+	recorder->slots[body].clear();
+	recorder->slots[piece] = { shape };
+	recorder->game_owned.insert(shape);
+	recorder->game_owned.insert(mesh);
+	recorder->calls.clear();
+
+	const Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, body, piece);
+	listener->call("split_piece", body, piece, 0.4);
+	listener->call("split_shape", piece, 0, shape, 0);
+	listener->call("split_mesh", piece, 0, mesh, -1);
+	listener->call("split_ended", body);
+
+	REQUIRE(parent->get_child_count() == 2);
+	RigidBody3D *daughter = Object::cast_to<RigidBody3D>(parent->get_child(1));
+	REQUIRE(daughter != nullptr);
+	CHECK(daughter->get_rid() == piece);
+	CHECK(daughter->get_child_count() == 0);
+	CHECK(server.body_get_shape_count(piece) == 1);
+	CHECK(server.body_get_shape(piece, 0) == shape);
+	CHECK(recorder->shape_claim_attempts == Vector<RID>{ shape });
+	CHECK(recorder->mesh_claim_attempts == Vector<RID>{ mesh });
+	CHECK(recorder->shape_claims.is_empty());
+	CHECK(recorder->mesh_claims.is_empty());
+	CHECK(recorder->outstanding.has(piece));
+	CHECK(recorder->released.is_empty());
+	check_no_shape_replay(*recorder);
+
+	memdelete(daughter);
+	CHECK(recorder->released == Vector<RID>{ piece });
+	for (const RecordedCall &call : recorder->calls) {
+		CHECK(call.method != "_mesh_set_instance");
+		if (call.method == "_free_rid") {
+			CHECK(RID(call.arguments[0]) == piece);
+		}
+	}
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] An unavailable split geometry claim discards the piece") {
+	bool is_mesh = false;
+	SUBCASE("Shape") {}
+	SUBCASE("Mesh") {
+		is_mesh = true;
+	}
+
+	ScriptedServer server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	const RID body = source->get_rid();
+	const RID piece = RID::from_uint64(1001);
+	const RID geometry = RID::from_uint64(1021);
+	recorder->claims_unavailable.insert(geometry);
+
+	const Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, body, piece);
+	listener->call("split_piece", body, piece, 0.4);
+	ERR_PRINT_OFF;
+	if (is_mesh) {
+		listener->call("split_mesh", piece, 0, geometry, -1);
+	} else {
+		listener->call("split_shape", piece, 0, geometry, -1);
+	}
+	ERR_PRINT_ON;
+	listener->call("split_ended", body);
+
+	CHECK(parent->get_child_count() == 1);
+	const Vector<RID> &attempts = is_mesh ? recorder->mesh_claim_attempts : recorder->shape_claim_attempts;
+	CHECK(attempts == Vector<RID>{ geometry });
+	CHECK(recorder->outstanding.is_empty());
+	CHECK(recorder->released == Vector<RID>{ piece });
+}
+
 TEST_CASE("[PhysicsServer3D][Body events] A whole authored shape moves with its node and server slot") {
 	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
@@ -1024,6 +1180,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A whole authored shape moves with its 
 	const RID piece_rid = RID::from_uint64(1001);
 	recorder->slots[source_rid] = { kept_resource->get_rid() };
 	recorder->slots[piece_rid] = { whole_resource->get_rid() };
+	recorder->game_owned.insert(whole_resource->get_rid());
 	recorder->calls.clear();
 	Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, source_rid, piece_rid);
 	listener->call("split_shape", source_rid, 0, kept_resource->get_rid(), 0);
@@ -1044,11 +1201,12 @@ TEST_CASE("[PhysicsServer3D][Body events] A whole authored shape moves with its 
 	CHECK(piece->shape_owner_get_owner(piece->shape_find_owner(0)) == whole);
 	CHECK(source->shape_owner_get_owner(source->shape_find_owner(0)) == kept);
 	CHECK(recorder->outstanding.has(piece_rid));
+	CHECK(recorder->shape_claim_attempts == Vector<RID>{ whole_resource->get_rid() });
 	CHECK(recorder->shape_claims.is_empty());
 	check_no_shape_replay(*recorder);
 }
 
-TEST_CASE("[PhysicsServer3D][Body events] A second split moves a computed shape without claiming it again") {
+TEST_CASE("[PhysicsServer3D][Body events] A second split moves an already owned computed shape") {
 	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
@@ -1094,6 +1252,8 @@ TEST_CASE("[PhysicsServer3D][Body events] A second split moves a computed shape 
 		CHECK(second_node->get_rid() == second);
 	}
 	CHECK(computed->get_shape_index() == 0);
+	const Vector<RID> attempts = { shape, shape };
+	CHECK(recorder->shape_claim_attempts == attempts);
 	CHECK(recorder->shape_claims.size() == 1);
 	CHECK(recorder->outstanding.has(shape));
 	CHECK(recorder->released.is_empty());
@@ -1120,7 +1280,7 @@ TEST_CASE("[PhysicsServer3D][Body events] Declined pieces release mesh, shape, a
 	Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, body, piece);
 	listener->call("split_piece", body, piece, 0.4);
 	listener->call("split_shape", piece, 0, shape, -1);
-	listener->call("split_mesh", piece, mesh, -1);
+	listener->call("split_mesh", piece, 0, mesh, -1);
 	listener->call("split_ended", body);
 
 	const Vector<RID> expected = { mesh, shape, piece };
@@ -1347,7 +1507,7 @@ TEST_CASE("[PhysicsServer3D][Body events] Mesh exchange keeps an authored child 
 	const RID mesh_rid = RID::from_uint64(1001);
 	recorder->offered.insert(mesh_rid);
 	const Ref<PhysicsBodyEventListener3D> listener = recorder->listeners[body];
-	listener->call("mesh_changed", body, mesh_rid, 0);
+	listener->call("mesh_changed", body, 0, mesh_rid);
 
 	CHECK(ObjectDB::get_instance(old_id) == nullptr);
 	REQUIRE(source->get_child_count() == 1);
@@ -1489,6 +1649,7 @@ TEST_CASE("[PhysicsServer3D][Body events] The returned node's GDScript ready run
 	}
 }
 
+#ifdef TOOLS_ENABLED
 TEST_CASE("[PhysicsServer3D][Body events] GDScript rejects the wrong crumbled override signature") {
 	GDScriptLanguage::get_singleton()->init();
 	Ref<GDScript> script = memnew(GDScript);
@@ -1503,6 +1664,7 @@ func _crumbled(_positions: PackedVector3Array, _masses: PackedFloat64Array, _emp
 	ERR_PRINT_ON;
 	CHECK(error == ERR_PARSE_ERROR);
 }
+#endif // TOOLS_ENABLED
 
 TEST_CASE("[PhysicsServer3D][Body events] Persistent scene connections hear split and crumbled") {
 	ScriptedServer server;
@@ -1623,7 +1785,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A busy parent defers only the sibling 
 	const RID mesh = RID::from_uint64(1031);
 	recorder->offered.insert(mesh);
 	if (const Ref<PhysicsBodyEventListener3D> *listener = recorder->listeners.getptr(piece)) {
-		(*listener)->call("mesh_changed", piece, mesh, -1);
+		(*listener)->call("mesh_changed", piece, -1, mesh);
 	}
 	MessageQueue::get_singleton()->flush();
 	CHECK(parent->get_child_count() == 2);
@@ -1639,7 +1801,7 @@ static void report_split_with_geometry(const Ref<PhysicsBodyEventListener3D> &p_
 	p_listener->call("split_shape", p_body, 0, p_keeper_shape, 0);
 	p_listener->call("split_piece", p_body, p_piece, 0.4);
 	p_listener->call("split_shape", p_piece, 0, p_piece_shape, 0);
-	p_listener->call("split_mesh", p_piece, p_piece_mesh, -1);
+	p_listener->call("split_mesh", p_piece, 0, p_piece_mesh, -1);
 	p_listener->call("split_ended", p_body);
 }
 
@@ -1676,6 +1838,7 @@ var free_piece: bool
 var calls: Array[String] = []
 var piece_ready := false
 var signal_count := 0
+var mesh_indices := Vector2i(-1, -1)
 var replacement_shape_ready := false
 var replacement_mesh_ready := false
 
@@ -1696,20 +1859,21 @@ func _split_piece(piece: RID, _mass_share: float) -> void:
 	if free_piece:
 		piece_node.free()
 
-func _split_shape(piece: RID, _index: int, _shape: RID, _from_shape: int) -> void:
+func _split_shape(piece: RID, _shape_idx: int, _shape: RID, _from_shape_idx: int) -> void:
 	calls.append("keeper shape" if piece == get_rid() else "piece shape")
 
-func _split_mesh(_piece: RID, _mesh: RID, _from_mesh: int) -> void:
+func _split_mesh(_piece: RID, mesh_idx: int, _mesh: RID, from_mesh_idx: int) -> void:
 	calls.append("piece mesh")
+	mesh_indices = Vector2i(mesh_idx, from_mesh_idx)
 
 func _split_ended() -> void:
 	calls.append("split ended")
 
-func _shape_changed(index: int) -> void:
+func _shape_changed(shape_idx: int) -> void:
 	calls.append("shape changed")
-	replacement_shape_ready = shape_owner_get_owner(shape_find_owner(index)) is ComputedCollisionShape3D
+	replacement_shape_ready = shape_owner_get_owner(shape_find_owner(shape_idx)) is ComputedCollisionShape3D
 
-func _mesh_changed(_mesh: RID, _index: int) -> void:
+func _mesh_changed(_mesh_idx: int, _mesh: RID) -> void:
 	calls.append("mesh changed")
 	replacement_mesh_ready = get_child(1) is ComputedMesh3D
 
@@ -1759,7 +1923,7 @@ func on_crumbled(_positions: PackedVector3Array, _masses: PackedFloat32Array, _e
 	}
 
 	listener->call("shape_changed", body, 0);
-	listener->call("mesh_changed", body, replacement_mesh, -1);
+	listener->call("mesh_changed", body, -1, replacement_mesh);
 	listener->call("crumbled", body, PackedVector3Array(), PackedFloat32Array(), false);
 	if (deferred) {
 		const Array calls_before_attachment = source->get("calls");
@@ -1771,6 +1935,8 @@ func on_crumbled(_positions: PackedVector3Array, _masses: PackedFloat32Array, _e
 	CHECK(calls == expected);
 	CHECK(bool(source->get("piece_ready")));
 	CHECK(int(source->get("signal_count")) == (free_piece ? 1 : 2));
+	const Vector2i mesh_indices = source->get("mesh_indices");
+	CHECK(mesh_indices == Vector2i(0, -1));
 	CHECK(bool(source->get("replacement_shape_ready")));
 	CHECK(bool(source->get("replacement_mesh_ready")));
 }

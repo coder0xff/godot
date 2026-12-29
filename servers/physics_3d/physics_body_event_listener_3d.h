@@ -43,17 +43,17 @@ protected:
 	GDVIRTUAL4(_crumbled, RID, const PackedVector3Array &, const PackedFloat32Array &, bool)
 	GDVIRTUAL3(_split_piece, RID, RID, double)
 	GDVIRTUAL4(_split_shape, RID, int, RID, int)
-	GDVIRTUAL3(_split_mesh, RID, RID, int)
+	GDVIRTUAL4(_split_mesh, RID, int, RID, int)
 	GDVIRTUAL1(_split_ended, RID)
-	GDVIRTUAL3(_mesh_changed, RID, RID, int)
+	GDVIRTUAL3(_mesh_changed, RID, int, RID)
 	GDVIRTUAL2(_shape_changed, RID, int)
 
 public:
 	virtual void crumbled(RID p_body, const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied);
 	virtual void split_piece(RID p_body, RID p_piece, double p_mass_share);
-	virtual void split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape);
-	virtual void split_mesh(RID p_piece, RID p_mesh, int p_from_mesh);
+	virtual void split_shape(RID p_piece, int p_shape_idx, RID p_shape, int p_from_shape_idx);
+	virtual void split_mesh(RID p_piece, int p_mesh_idx, RID p_mesh, int p_from_mesh_idx);
 	virtual void split_ended(RID p_body);
-	virtual void mesh_changed(RID p_body, RID p_mesh, int p_index);
-	virtual void shape_changed(RID p_body, int p_index);
+	virtual void mesh_changed(RID p_body, int p_mesh_idx, RID p_mesh);
+	virtual void shape_changed(RID p_body, int p_shape_idx);
 };

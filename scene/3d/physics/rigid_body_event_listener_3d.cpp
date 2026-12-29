@@ -224,26 +224,26 @@ class RigidBody3DEventListener : public PhysicsBodyEventListener3D {
 	static void _add_mesh(ObjectID p_piece_id, const OldSplitMesh &p_old, SplitMeshNotice &r_mesh, bool p_replace);
 
 	SplitPieceNotice *_find_pending_piece(RID p_piece);
-	void _replace_changed_shape(RigidBody3D &p_body, int p_index);
+	void _replace_changed_shape(RigidBody3D &p_body, int p_shape_idx);
 	RigidBody3D *_get_script_body() const;
 	void _flush_script_calls();
 	void _publish_split(const Array &p_pieces, const Array &p_listeners);
 	void _publish_crumble(const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied);
-	void _call_mesh_changed(RID p_mesh, int p_index);
-	void _call_shape_changed(int p_index);
+	void _call_mesh_changed(int p_mesh_idx, RID p_mesh);
+	void _call_shape_changed(int p_shape_idx);
 	void _call_split_ended();
-	void _call_split_mesh(RID p_piece, RID p_mesh, int p_from_mesh);
+	void _call_split_mesh(RID p_piece, int p_mesh_idx, RID p_mesh, int p_from_mesh_idx);
 	void _call_split_piece(RID p_piece, double p_mass_share);
-	void _call_split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape);
+	void _call_split_shape(RID p_piece, int p_shape_idx, RID p_shape, int p_from_shape_idx);
 
 public:
 	void crumbled(RID p_body, const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied) override;
 	void split_piece(RID p_body, RID p_piece, double p_mass_share) override;
-	void split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape) override;
-	void split_mesh(RID p_piece, RID p_mesh, int p_from_mesh) override;
+	void split_shape(RID p_piece, int p_shape_idx, RID p_shape, int p_from_shape_idx) override;
+	void split_mesh(RID p_piece, int p_mesh_idx, RID p_mesh, int p_from_mesh_idx) override;
 	void split_ended(RID p_body) override;
-	void mesh_changed(RID p_body, RID p_mesh, int p_index) override;
-	void shape_changed(RID p_body, int p_index) override;
+	void mesh_changed(RID p_body, int p_mesh_idx, RID p_mesh) override;
+	void shape_changed(RID p_body, int p_shape_idx) override;
 
 	explicit RigidBody3DEventListener(ObjectID p_body_id, ObjectID p_parent_id = ObjectID()) :
 			body_id(p_body_id),
@@ -401,32 +401,31 @@ void RigidBody3DEventListener::split_piece(RID p_body, RID p_piece, double p_mas
 	pending->pieces.push_back(std::move(piece));
 }
 
-void RigidBody3DEventListener::split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape) {
+void RigidBody3DEventListener::split_shape(RID p_piece, int p_shape_idx, RID p_shape, int p_from_shape_idx) {
 	SplitPieceNotice *piece = _find_pending_piece(p_piece);
 	ERR_FAIL_NULL(piece);
-	pending->script_calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_split_shape).bind(p_piece, p_index, p_shape, p_from_shape));
-	SplitShapeNotice shape = { p_index, p_from_shape, p_shape, false };
+	pending->script_calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_split_shape).bind(p_piece, p_shape_idx, p_shape, p_from_shape_idx));
+	SplitShapeNotice shape = { p_shape_idx, p_from_shape_idx, p_shape, false };
 	if (p_piece == pending->pieces[0].rid) {
 		piece->shapes.push_back(shape);
 		return;
 	}
-	const bool already_owned = p_from_shape >= 0 && p_from_shape < pending->old_shapes.size() && pending->old_shapes[p_from_shape].rid == p_shape;
-	if (!already_owned) {
-		shape.claimed = PhysicsServer3D::get_singleton()->shape_claim(p_shape) == OK;
-		if (!shape.claimed) {
-			piece->usable = false;
-			ERR_PRINT("Could not claim a split body's shape.");
-		}
+	const Error claim = PhysicsServer3D::get_singleton()->shape_claim(p_shape);
+	shape.claimed = claim == OK;
+	if (!shape.claimed && claim != ERR_INVALID_PARAMETER) {
+		piece->usable = false;
+		ERR_PRINT("Could not claim a split body's shape.");
 	}
 	piece->shapes.push_back(shape);
 }
 
-void RigidBody3DEventListener::split_mesh(RID p_piece, RID p_mesh, int p_from_mesh) {
+void RigidBody3DEventListener::split_mesh(RID p_piece, int p_mesh_idx, RID p_mesh, int p_from_mesh_idx) {
 	SplitPieceNotice *piece = _find_pending_piece(p_piece);
 	ERR_FAIL_NULL(piece);
-	pending->script_calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_split_mesh).bind(p_piece, p_mesh, p_from_mesh));
-	SplitMeshNotice mesh = { p_mesh, p_from_mesh, PhysicsServer3D::get_singleton()->mesh_claim(p_mesh) == OK };
-	if (!mesh.claimed) {
+	pending->script_calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_split_mesh).bind(p_piece, p_mesh_idx, p_mesh, p_from_mesh_idx));
+	const Error claim = PhysicsServer3D::get_singleton()->mesh_claim(p_mesh);
+	SplitMeshNotice mesh = { p_mesh, p_from_mesh_idx, claim == OK };
+	if (!mesh.claimed && claim != ERR_INVALID_PARAMETER) {
 		piece->usable = false;
 		ERR_PRINT("Could not claim a split body's mesh.");
 	}
@@ -831,25 +830,25 @@ void RigidBody3DEventListener::split_ended(RID p_body) {
 	}
 }
 
-void RigidBody3DEventListener::shape_changed(RID p_body, int p_index) {
+void RigidBody3DEventListener::shape_changed(RID p_body, int p_shape_idx) {
 	const Ref<PhysicsBodyEventListener3D> keep_alive(this);
 	RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
 	if (!body || body->get_rid() != p_body) {
 		return;
 	}
 	ScriptCalls &batch = pending_script_calls.push_back(ScriptCalls())->get();
-	batch.calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_shape_changed).bind(p_index));
-	_replace_changed_shape(*body, p_index);
+	batch.calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_shape_changed).bind(p_shape_idx));
+	_replace_changed_shape(*body, p_shape_idx);
 	batch.ready = true;
 	_flush_script_calls();
 }
 
-void RigidBody3DEventListener::_replace_changed_shape(RigidBody3D &p_body, int p_index) {
+void RigidBody3DEventListener::_replace_changed_shape(RigidBody3D &p_body, int p_shape_idx) {
 	const Vector<OldSplitShape> old_shapes = _collect_shapes(p_body);
-	if (p_index < 0 || p_index >= old_shapes.size()) {
+	if (p_shape_idx < 0 || p_shape_idx >= old_shapes.size()) {
 		return;
 	}
-	const OldSplitShape &old = old_shapes[p_index];
+	const OldSplitShape &old = old_shapes[p_shape_idx];
 	CollisionShape3D *authored = ObjectDB::get_instance<CollisionShape3D>(old.node);
 	if (!authored || old.authored.is_null() || authored->get_parent() != &p_body) {
 		return;
@@ -857,7 +856,7 @@ void RigidBody3DEventListener::_replace_changed_shape(RigidBody3D &p_body, int p
 
 	ComputedCollisionShape3D *computed = memnew(ComputedCollisionShape3D(old.authored, RID()));
 	const ObjectID computed_id = computed->get_instance_id();
-	if (computed->adopt_body_shape(p_body, p_index, old.disabled) != OK) {
+	if (computed->adopt_body_shape(p_body, p_shape_idx, old.disabled) != OK) {
 		memdelete(computed);
 		return;
 	}
@@ -867,19 +866,19 @@ void RigidBody3DEventListener::_replace_changed_shape(RigidBody3D &p_body, int p
 	_replace_child(body_id, old.node, computed_id);
 }
 
-void RigidBody3DEventListener::mesh_changed(RID p_body, RID p_mesh, int p_index) {
+void RigidBody3DEventListener::mesh_changed(RID p_body, int p_mesh_idx, RID p_mesh) {
 	const Ref<PhysicsBodyEventListener3D> keep_alive(this);
 	RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
 	if (!body || body->get_rid() != p_body) {
 		return;
 	}
 	ScriptCalls &batch = pending_script_calls.push_back(ScriptCalls())->get();
-	batch.calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_mesh_changed).bind(p_mesh, p_index));
+	batch.calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_mesh_changed).bind(p_mesh_idx, p_mesh));
 	const Vector<OldSplitMesh> meshes = _collect_meshes(*body);
-	const OldSplitMesh old = p_index >= 0 && p_index < meshes.size() ? meshes[p_index] : OldSplitMesh();
+	const OldSplitMesh old = p_mesh_idx >= 0 && p_mesh_idx < meshes.size() ? meshes[p_mesh_idx] : OldSplitMesh();
 	PhysicsServer3D *server = PhysicsServer3D::get_singleton();
 	batch.claim_server = server->get_instance_id();
-	SplitMeshNotice mesh = { p_mesh, p_index, server->mesh_claim(p_mesh) == OK };
+	SplitMeshNotice mesh = { p_mesh, p_mesh_idx, server->mesh_claim(p_mesh) == OK };
 	if (mesh.claimed) {
 		_add_mesh(body_id, old, mesh, true);
 		if (mesh.claimed) {
@@ -946,15 +945,15 @@ void RigidBody3DEventListener::_flush_script_calls() {
 	dispatching_script_calls = false;
 }
 
-void RigidBody3DEventListener::_call_mesh_changed(RID p_mesh, int p_index) {
+void RigidBody3DEventListener::_call_mesh_changed(int p_mesh_idx, RID p_mesh) {
 	if (RigidBody3D *body = _get_script_body()) {
-		GDVIRTUAL_CALL_PTR(body, _mesh_changed, p_mesh, p_index);
+		GDVIRTUAL_CALL_PTR(body, _mesh_changed, p_mesh_idx, p_mesh);
 	}
 }
 
-void RigidBody3DEventListener::_call_shape_changed(int p_index) {
+void RigidBody3DEventListener::_call_shape_changed(int p_shape_idx) {
 	if (RigidBody3D *body = _get_script_body()) {
-		GDVIRTUAL_CALL_PTR(body, _shape_changed, p_index);
+		GDVIRTUAL_CALL_PTR(body, _shape_changed, p_shape_idx);
 	}
 }
 
@@ -964,9 +963,9 @@ void RigidBody3DEventListener::_call_split_ended() {
 	}
 }
 
-void RigidBody3DEventListener::_call_split_mesh(RID p_piece, RID p_mesh, int p_from_mesh) {
+void RigidBody3DEventListener::_call_split_mesh(RID p_piece, int p_mesh_idx, RID p_mesh, int p_from_mesh_idx) {
 	if (RigidBody3D *body = _get_script_body()) {
-		GDVIRTUAL_CALL_PTR(body, _split_mesh, p_piece, p_mesh, p_from_mesh);
+		GDVIRTUAL_CALL_PTR(body, _split_mesh, p_piece, p_mesh_idx, p_mesh, p_from_mesh_idx);
 	}
 }
 
@@ -976,9 +975,9 @@ void RigidBody3DEventListener::_call_split_piece(RID p_piece, double p_mass_shar
 	}
 }
 
-void RigidBody3DEventListener::_call_split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape) {
+void RigidBody3DEventListener::_call_split_shape(RID p_piece, int p_shape_idx, RID p_shape, int p_from_shape_idx) {
 	if (RigidBody3D *body = _get_script_body()) {
-		GDVIRTUAL_CALL_PTR(body, _split_shape, p_piece, p_index, p_shape, p_from_shape);
+		GDVIRTUAL_CALL_PTR(body, _split_shape, p_piece, p_shape_idx, p_shape, p_from_shape_idx);
 	}
 }
 

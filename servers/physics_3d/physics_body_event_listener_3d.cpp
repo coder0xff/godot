@@ -35,19 +35,19 @@
 void PhysicsBodyEventListener3D::_bind_methods() {
 	GDVIRTUAL_BIND(_crumbled, "body", "positions", "masses", "emptied");
 	GDVIRTUAL_BIND(_split_piece, "body", "piece", "mass_share");
-	GDVIRTUAL_BIND(_split_shape, "piece", "index", "shape", "from_shape");
-	GDVIRTUAL_BIND(_split_mesh, "piece", "mesh", "from_mesh");
+	GDVIRTUAL_BIND(_split_shape, "piece", "shape_idx", "shape", "from_shape_idx");
+	GDVIRTUAL_BIND(_split_mesh, "piece", "mesh_idx", "mesh", "from_mesh_idx");
 	GDVIRTUAL_BIND(_split_ended, "body");
-	GDVIRTUAL_BIND(_mesh_changed, "body", "mesh", "index");
-	GDVIRTUAL_BIND(_shape_changed, "body", "index");
+	GDVIRTUAL_BIND(_mesh_changed, "body", "mesh_idx", "mesh");
+	GDVIRTUAL_BIND(_shape_changed, "body", "shape_idx");
 
 	ClassDB::bind_method(D_METHOD("crumbled", "body", "positions", "masses", "emptied"), &PhysicsBodyEventListener3D::crumbled);
 	ClassDB::bind_method(D_METHOD("split_piece", "body", "piece", "mass_share"), &PhysicsBodyEventListener3D::split_piece);
-	ClassDB::bind_method(D_METHOD("split_shape", "piece", "index", "shape", "from_shape"), &PhysicsBodyEventListener3D::split_shape);
-	ClassDB::bind_method(D_METHOD("split_mesh", "piece", "mesh", "from_mesh"), &PhysicsBodyEventListener3D::split_mesh);
+	ClassDB::bind_method(D_METHOD("split_shape", "piece", "shape_idx", "shape", "from_shape_idx"), &PhysicsBodyEventListener3D::split_shape);
+	ClassDB::bind_method(D_METHOD("split_mesh", "piece", "mesh_idx", "mesh", "from_mesh_idx"), &PhysicsBodyEventListener3D::split_mesh);
 	ClassDB::bind_method(D_METHOD("split_ended", "body"), &PhysicsBodyEventListener3D::split_ended);
-	ClassDB::bind_method(D_METHOD("mesh_changed", "body", "mesh", "index"), &PhysicsBodyEventListener3D::mesh_changed);
-	ClassDB::bind_method(D_METHOD("shape_changed", "body", "index"), &PhysicsBodyEventListener3D::shape_changed);
+	ClassDB::bind_method(D_METHOD("mesh_changed", "body", "mesh_idx", "mesh"), &PhysicsBodyEventListener3D::mesh_changed);
+	ClassDB::bind_method(D_METHOD("shape_changed", "body", "shape_idx"), &PhysicsBodyEventListener3D::shape_changed);
 }
 
 void PhysicsBodyEventListener3D::crumbled(RID p_body, const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied) {
@@ -58,22 +58,22 @@ void PhysicsBodyEventListener3D::split_piece(RID p_body, RID p_piece, double p_m
 	GDVIRTUAL_CALL(_split_piece, p_body, p_piece, p_mass_share);
 }
 
-void PhysicsBodyEventListener3D::split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape) {
-	GDVIRTUAL_CALL(_split_shape, p_piece, p_index, p_shape, p_from_shape);
+void PhysicsBodyEventListener3D::split_shape(RID p_piece, int p_shape_idx, RID p_shape, int p_from_shape_idx) {
+	GDVIRTUAL_CALL(_split_shape, p_piece, p_shape_idx, p_shape, p_from_shape_idx);
 }
 
-void PhysicsBodyEventListener3D::split_mesh(RID p_piece, RID p_mesh, int p_from_mesh) {
-	GDVIRTUAL_CALL(_split_mesh, p_piece, p_mesh, p_from_mesh);
+void PhysicsBodyEventListener3D::split_mesh(RID p_piece, int p_mesh_idx, RID p_mesh, int p_from_mesh_idx) {
+	GDVIRTUAL_CALL(_split_mesh, p_piece, p_mesh_idx, p_mesh, p_from_mesh_idx);
 }
 
 void PhysicsBodyEventListener3D::split_ended(RID p_body) {
 	GDVIRTUAL_CALL(_split_ended, p_body);
 }
 
-void PhysicsBodyEventListener3D::mesh_changed(RID p_body, RID p_mesh, int p_index) {
-	GDVIRTUAL_CALL(_mesh_changed, p_body, p_mesh, p_index);
+void PhysicsBodyEventListener3D::mesh_changed(RID p_body, int p_mesh_idx, RID p_mesh) {
+	GDVIRTUAL_CALL(_mesh_changed, p_body, p_mesh_idx, p_mesh);
 }
 
-void PhysicsBodyEventListener3D::shape_changed(RID p_body, int p_index) {
-	GDVIRTUAL_CALL(_shape_changed, p_body, p_index);
+void PhysicsBodyEventListener3D::shape_changed(RID p_body, int p_shape_idx) {
+	GDVIRTUAL_CALL(_shape_changed, p_body, p_shape_idx);
 }

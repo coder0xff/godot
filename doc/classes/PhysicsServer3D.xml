@@ -346,7 +346,7 @@
 			<return type="int" enum="Error" />
 			<param index="0" name="body" type="RID" />
 			<description>
-				Claims a temporary body RID reported by an event. The caller then owns the RID and releases it with [method free_rid]. Returns [constant ERR_UNAVAILABLE] if the server does not support body claims.
+				Claims a temporary body RID reported by an event. Returns [constant OK] and transfers ownership to the caller, who releases the RID with [method free_rid]. Returns [constant ERR_INVALID_PARAMETER] without a warning if the RID already belongs to the game. If the RID names no object, the server reports an error. Returns [constant ERR_UNAVAILABLE] if the server does not support body claims.
 			</description>
 		</method>
 		<method name="body_clear_shapes">
@@ -998,7 +998,7 @@
 			<return type="int" enum="Error" />
 			<param index="0" name="mesh" type="RID" />
 			<description>
-				Claims a temporary mesh RID reported by an event. The caller then owns the RID and releases it with [method free_rid]. Returns [constant ERR_UNAVAILABLE] if the server does not support mesh claims.
+				Claims a temporary mesh RID reported by an event. Returns [constant OK] and transfers ownership to the caller, who releases the RID with [method free_rid]. Returns [constant ERR_INVALID_PARAMETER] without a warning if the RID already belongs to the game. If the RID names no object, the server reports an error. Returns [constant ERR_UNAVAILABLE] if the server does not support mesh claims.
 			</description>
 		</method>
 		<method name="mesh_set_instance">
@@ -1073,7 +1073,7 @@
 			<return type="int" enum="Error" />
 			<param index="0" name="shape" type="RID" />
 			<description>
-				Claims a temporary shape RID reported by an event. The caller then owns the RID and releases it with [method free_rid]. Returns [constant ERR_UNAVAILABLE] if the server does not support shape claims.
+				Claims a temporary shape RID reported by an event. Returns [constant OK] and transfers ownership to the caller, who releases the RID with [method free_rid]. Returns [constant ERR_INVALID_PARAMETER] without a warning if the RID already belongs to the game. If the RID names no object, the server reports an error. Returns [constant ERR_UNAVAILABLE] if the server does not support shape claims.
 			</description>
 		</method>
 		<method name="shape_get_data" qualifiers="const">

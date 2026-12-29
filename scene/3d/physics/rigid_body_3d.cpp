@@ -787,12 +787,12 @@ void RigidBody3D::_bind_methods() {
 	GDVIRTUAL_BIND(_integrate_forces, "state");
 	GDVIRTUAL_BIND(_create_pieces, "pieces");
 	GDVIRTUAL_BIND(_crumbled, "positions", "masses", "emptied");
-	GDVIRTUAL_BIND(_mesh_changed, "mesh", "index");
-	GDVIRTUAL_BIND(_shape_changed, "index");
+	GDVIRTUAL_BIND(_mesh_changed, "mesh_idx", "mesh");
+	GDVIRTUAL_BIND(_shape_changed, "shape_idx");
 	GDVIRTUAL_BIND(_split_ended);
-	GDVIRTUAL_BIND(_split_mesh, "piece", "mesh", "from_mesh");
+	GDVIRTUAL_BIND(_split_mesh, "piece", "mesh_idx", "mesh", "from_mesh_idx");
 	GDVIRTUAL_BIND(_split_piece, "piece", "mass_share");
-	GDVIRTUAL_BIND(_split_shape, "piece", "index", "shape", "from_shape");
+	GDVIRTUAL_BIND(_split_shape, "piece", "shape_idx", "shape", "from_shape_idx");
 
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "mass", PROPERTY_HINT_RANGE, "0.001,1000,0.001,or_greater,exp,suffix:kg"), "set_mass", "get_mass");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "physics_material_override", PROPERTY_HINT_RESOURCE_TYPE, PhysicsMaterial::get_class_static()), "set_physics_material_override", "get_physics_material_override");
