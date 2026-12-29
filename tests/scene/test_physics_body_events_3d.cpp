@@ -140,6 +140,11 @@ public:
 	}
 };
 
+class ScriptedServer : public PhysicsServer3DExtension {
+public:
+	~ScriptedServer() override { set_script_instance(nullptr); }
+};
+
 static void check_call(const RecordingScript &p_recorder, int p_index, const StringName &p_method, const Array &p_arguments, bool p_on_main_thread = true) {
 	REQUIRE(p_index < p_recorder.calls.size());
 	if (p_index >= p_recorder.calls.size()) {
@@ -607,7 +612,7 @@ TEST_CASE("[PhysicsServer3D][Body events] Adoption reads the piece and only regi
 		move_in_ready = true;
 	}
 
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	AdoptionRecorder *recorder = memnew(AdoptionRecorder);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -857,7 +862,7 @@ static void check_no_shape_replay(const SplitServerScript &p_server) {
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] A computed piece keeps its source mesh look as surfaces are added") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -957,7 +962,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A computed piece keeps its source mesh
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] A keeper retains an unfamiliar shape without claiming it") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -989,7 +994,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A keeper retains an unfamiliar shape w
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] A whole authored shape moves with its node and server slot") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -1037,7 +1042,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A whole authored shape moves with its 
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] A second split moves a computed shape without claiming it again") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -1089,7 +1094,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A second split moves a computed shape 
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] Declined pieces release mesh, shape, and body claims in that order") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -1115,7 +1120,9 @@ TEST_CASE("[PhysicsServer3D][Body events] Declined pieces release mesh, shape, a
 	CHECK(recorder->released == expected);
 	CHECK(recorder->outstanding.is_empty());
 	CHECK(parent->get_child_count() == 1);
-	check_call(*factory, 0, "_create_pieces", { TypedArray<RID>{ piece } });
+	Array arguments;
+	arguments.push_back(TypedArray<RID>{ piece });
+	check_call(*factory, 0, "_create_pieces", arguments);
 }
 
 static void finish_test_split(const Ref<PhysicsBodyEventListener3D> &p_listener, RID p_source, RID p_piece) {
@@ -1139,7 +1146,7 @@ static void free_source_from_split_signal(const TypedArray<RigidBody3D> &p_piece
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] A split signal may free the original after its pieces are in the tree") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -1158,7 +1165,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A split signal may free the original a
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] A factory that frees the original leaves no claimed piece behind") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -1212,7 +1219,7 @@ TEST_CASE("[PhysicsServer3D][Body events] Invalid factory entries fall back to b
 		kind = BadOffer::TOO_FEW;
 	}
 
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -1295,7 +1302,7 @@ TEST_CASE("[PhysicsServer3D][Body events] Invalid factory entries fall back to b
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] Mesh exchange keeps an authored child at its global position") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -1337,7 +1344,7 @@ TEST_CASE("[PhysicsServer3D][Body events] Mesh exchange keeps an authored child 
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] Shape change replaces the node while keeping the authored slot") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -1413,7 +1420,7 @@ TEST_CASE("[PhysicsServer3D][Body events] The returned node's GDScript ready run
 		free_source = true;
 	}
 
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -1479,7 +1486,7 @@ func _crumbled(_positions: PackedVector3Array, _masses: PackedFloat64Array, _emp
 }
 
 TEST_CASE("[PhysicsServer3D][Body events] Persistent scene connections hear split and crumbled") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
@@ -1571,7 +1578,7 @@ public:
 };
 
 TEST_CASE("[PhysicsServer3D][Body events] A busy parent defers only the sibling insertion") {
-	PhysicsServer3DExtension server;
+	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
 	AdoptionScene scene;
