@@ -34,6 +34,7 @@ TEST_FORCE_LINK(test_physics_material)
 
 #ifndef PHYSICS_3D_DISABLED
 
+#include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/callable_mp.h"
@@ -43,6 +44,14 @@ TEST_FORCE_LINK(test_physics_material)
 #include "servers/physics_3d/physics_server_3d_dummy.h"
 #include "servers/physics_3d/physics_server_3d_extension.h"
 #include "tests/test_utils.h"
+
+#ifdef TOOLS_ENABLED
+#include "core/object/undo_redo.h"
+#include "editor/scene/curve_editor_plugin.h"
+#endif
+
+#include <iterator>
+#include <limits>
 
 namespace TestPhysicsMaterial {
 
@@ -169,7 +178,7 @@ TEST_CASE("[Physics_material] Fields start unset and explicit flags survive zero
 	CHECK_FALSE(material->has_resistivity());
 	CHECK_FALSE(material->has_resistivity_temperature_coefficient());
 	CHECK_FALSE(material->has_emissivity());
-	CHECK_FALSE(material->has_yield());
+	CHECK(material->get_yield_stress().is_null());
 	int64_t revision = material->get_material_revision();
 	material->set_density(7850.0);
 	CHECK(material->has_density());
@@ -202,49 +211,184 @@ TEST_CASE("[Physics_material] Fields scalars map without display conversions") {
 	CHECK(material->get_emissivity() == 0.8);
 }
 
-TEST_CASE("[Physics_material] Yield is one explicit group and nested changes advance revision") {
+TEST_CASE("[Physics_material] Yield stress accepts an empty Curve and follows its changes") {
 	Ref<PhysicsMaterial> material;
 	material.instantiate();
+	CHECK(material->get_yield_stress().is_null());
 	Ref<Curve> old_curve;
 	old_curve.instantiate();
 	Ref<Curve> curve;
 	curve.instantiate();
-	material->set_yield_curve(old_curve);
-	CHECK(material->has_yield_enabled());
-	CHECK(material->has_yield_stress());
-	material->set_yield_curve(curve);
+	material->set_yield_stress(old_curve);
+	material->set_yield_stress(curve);
+	CHECK(material->get_yield_stress() == curve);
+	CHECK(curve->get_point_count() == 0);
+
 	int64_t revision = material->get_material_revision();
 	old_curve->add_point(Vector2(0, 1));
 	CHECK(material->get_material_revision() == revision);
 	curve->add_point(Vector2(0, 1));
 	CHECK(material->get_material_revision() == revision + 1);
-	material->set_yield_stress(235000000.0);
-	material->set_yield_enabled(true);
-	CHECK(material->is_yield_enabled());
-	CHECK(material->get_yield_stress() == 235000000.0);
-	material->clear_yield_enabled();
-	CHECK_FALSE(material->has_yield());
-	CHECK_FALSE(material->has_yield_curve());
+	curve->set_point_value(0, 0.5);
+	CHECK(material->get_material_revision() == revision + 2);
+
+	material->set_yield_stress(Ref<Curve>());
+	CHECK(material->get_yield_stress().is_null());
 	revision = material->get_material_revision();
 	curve->add_point(Vector2(1, 1));
 	CHECK(material->get_material_revision() == revision);
 }
 
-TEST_CASE("[Physics_material] Serialization retains explicit false zero and unset fields") {
+TEST_CASE("[Physics_material] Yield stress and explicit scalar zero survive serialization") {
 	Ref<PhysicsMaterial> material;
 	material.instantiate();
 	material->set_latent_heat(0.0);
-	material->set_yield_enabled(false);
-	String path = TestUtils::get_temp_path("fields_material.tres");
+	Ref<Curve> yield_stress;
+	yield_stress.instantiate();
+	yield_stress->set_max_domain(3000.0);
+	yield_stress->set_max_value(235000000.0);
+	yield_stress->add_point(Vector2(293.0, 235000000.0));
+	material->set_yield_stress(yield_stress);
+	const String path = TestUtils::get_temp_path("fields_material.tres");
 	REQUIRE(ResourceSaver::save(material, path) == OK);
 	Ref<PhysicsMaterial> restored = ResourceLoader::load(path, "PhysicsMaterial", ResourceLoader::CACHE_MODE_IGNORE);
 	REQUIRE(restored.is_valid());
 	CHECK(restored->has_latent_heat());
 	CHECK(restored->get_latent_heat() == 0.0);
-	CHECK(restored->has_yield());
-	CHECK_FALSE(restored->is_yield_enabled());
 	CHECK_FALSE(restored->has_density());
+	REQUIRE(restored->get_yield_stress().is_valid());
+	CHECK(restored->get_yield_stress()->get_point_position(0) == Vector2(293.0, 235000000.0));
+	CHECK(restored->get_yield_stress()->sample(800.0) == 235000000.0);
+
+	restored->set_yield_stress(Ref<Curve>());
+	REQUIRE(ResourceSaver::save(restored, path) == OK);
+	restored = ResourceLoader::load(path, "PhysicsMaterial", ResourceLoader::CACHE_MODE_IGNORE);
+	REQUIRE(restored.is_valid());
+	CHECK(restored->get_yield_stress().is_null());
 }
+
+TEST_CASE("[Physics_material] Mechanical curves and an explicit zero factor round trip") {
+	struct CurveProperty {
+		void (PhysicsMaterial::*set)(const Ref<Curve> &);
+		Ref<Curve> (PhysicsMaterial::*get)() const;
+	};
+	const CurveProperty curves[] = {
+		{ &PhysicsMaterial::set_stiffness, &PhysicsMaterial::get_stiffness },
+		{ &PhysicsMaterial::set_damping, &PhysicsMaterial::get_damping },
+		{ &PhysicsMaterial::set_hardening_modulus, &PhysicsMaterial::get_hardening_modulus },
+		{ &PhysicsMaterial::set_hardening_limit, &PhysicsMaterial::get_hardening_limit },
+		{ &PhysicsMaterial::set_ultimate_strength_in_tension, &PhysicsMaterial::get_ultimate_strength_in_tension },
+		{ &PhysicsMaterial::set_ultimate_strength_in_compression, &PhysicsMaterial::get_ultimate_strength_in_compression },
+	};
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	material->set_density(2500.0);
+	const String path = TestUtils::get_temp_path("fields_mechanics.tres");
+	REQUIRE(ResourceSaver::save(material, path) == OK);
+	const String unset_text = FileAccess::get_file_as_string(path);
+	REQUIRE_FALSE(unset_text.is_empty());
+
+	for (size_t i = 0; i < std::size(curves); i++) {
+		CHECK((material.ptr()->*curves[i].get)().is_null());
+		Ref<Curve> curve;
+		curve.instantiate();
+		curve->set_max_value(8.0);
+		curve->add_point(Vector2(0.5, i + 2));
+		(material.ptr()->*curves[i].set)(curve);
+		CHECK((material.ptr()->*curves[i].get)() == curve);
+	}
+	CHECK_FALSE(material->has_volume_stiffness_factor());
+	material->set_volume_stiffness_factor(0.0);
+	CHECK(material->has_volume_stiffness_factor());
+	CHECK(material->get_volume_stiffness_factor() == 0.0);
+	REQUIRE(ResourceSaver::save(material, path) == OK);
+	const Ref<PhysicsMaterial> restored = ResourceLoader::load(path, "PhysicsMaterial", ResourceLoader::CACHE_MODE_IGNORE);
+	REQUIRE(restored.is_valid());
+	CHECK(restored->has_volume_stiffness_factor());
+	CHECK(restored->get_volume_stiffness_factor() == 0.0);
+	for (size_t i = 0; i < std::size(curves); i++) {
+		const Ref<Curve> curve = (restored.ptr()->*curves[i].get)();
+		REQUIRE(curve.is_valid());
+		CHECK(curve->get_point_position(0) == Vector2(0.5, i + 2));
+		(material.ptr()->*curves[i].set)(Ref<Curve>());
+	}
+	material->set("volume_stiffness_factor", Variant());
+	CHECK_FALSE(material->has_volume_stiffness_factor());
+	REQUIRE(ResourceSaver::save(material, path) == OK);
+	CHECK(FileAccess::get_file_as_string(path) == unset_text);
+}
+
+TEST_CASE("[Physics_material] Volume stiffness factor rejects negative and nonfinite values") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	material->set_volume_stiffness_factor(0.4);
+	const int64_t revision = material->get_material_revision();
+	ERR_PRINT_OFF;
+	material->set_volume_stiffness_factor(-1.0);
+	material->set_volume_stiffness_factor(std::numeric_limits<double>::infinity());
+	material->set_volume_stiffness_factor(std::numeric_limits<double>::quiet_NaN());
+	ERR_PRINT_ON;
+	CHECK(material->get_volume_stiffness_factor() == 0.4);
+	CHECK(material->get_material_revision() == revision);
+	material->clear_volume_stiffness_factor();
+	CHECK_FALSE(material->has_volume_stiffness_factor());
+}
+
+TEST_CASE("[Physics_material] A shared curve reports one change per connected slot") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	Ref<Curve> curve;
+	curve.instantiate();
+	material->set_hardening_limit(curve);
+	material->set_yield_stress(curve);
+	const int64_t before = material->get_material_revision();
+	curve->add_point(Vector2(0, 1));
+	CHECK(material->get_material_revision() == before + 2);
+
+	material->set_hardening_limit(Ref<Curve>());
+	const int64_t one_slot = material->get_material_revision();
+	curve->set_point_value(0, 0.5);
+	CHECK(material->get_material_revision() == one_slot + 1);
+
+	material->set_yield_stress(Ref<Curve>());
+	const int64_t detached = material->get_material_revision();
+	curve->set_point_value(0, 0.25);
+	CHECK(material->get_material_revision() == detached);
+}
+
+#ifdef TOOLS_ENABLED
+TEST_CASE("[Physics_material] Editing a constant curve is undoable as a resource assignment") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	const Ref<Curve> original = MaterialCurveEditor::with_constant(Ref<Curve>(), "4e9");
+	CHECK(original->get_point_count() == 1);
+	CHECK(original->get_point_position(0) == Vector2(293.0, 4e9));
+	CHECK(original->get_min_domain() == 0.0);
+	CHECK(original->get_max_domain() == 3000.0);
+	CHECK(original->get_max_value() >= 4e9);
+	material->set_hardening_limit(original);
+
+	const Ref<Curve> replacement = MaterialCurveEditor::with_constant(original, "5e9");
+	CHECK(replacement != original);
+	CHECK(replacement->sample(800.0) == real_t(5e9));
+	CHECK(original->sample(800.0) == real_t(4e9));
+	CHECK(MaterialCurveEditor::with_constant(original, "invalid") == original);
+	CHECK(MaterialCurveEditor::with_constant(original, "4e9") == original);
+	CHECK(MaterialCurveEditor::with_constant(Ref<Curve>(), "").is_null());
+	const Ref<Curve> negative = MaterialCurveEditor::with_constant(original, "-0.75");
+	REQUIRE(negative.is_valid());
+	CHECK(negative->sample(800.0) == -0.75);
+
+	UndoRedo history;
+	history.create_action("Set constant hardening limit");
+	history.add_do_property(material.ptr(), "hardening_limit", replacement);
+	history.add_undo_property(material.ptr(), "hardening_limit", original);
+	history.commit_action();
+	CHECK(material->get_hardening_limit() == replacement);
+	CHECK(history.undo());
+	CHECK(material->get_hardening_limit() == original);
+}
+#endif // TOOLS_ENABLED
 
 TEST_CASE("[Physics_material] Native and optional extension servers keep the legacy default") {
 	Ref<PhysicsMaterial> material;
@@ -311,7 +455,6 @@ TEST_CASE("[Physics_material] Static body set changed refusal and clear are tran
 	check_material_node<StaticBody3D>();
 }
 
-
 static int changed_count = 0;
 static PhysicsMaterial *observed_material = nullptr;
 static int64_t observed_revision = 0;
@@ -335,7 +478,7 @@ TEST_CASE("[Physics_material] One changed signal observes the new revision") {
 	CHECK(observed_revision == before + 2);
 	Ref<Curve> curve;
 	curve.instantiate();
-	material->set_yield_curve(curve);
+	material->set_yield_stress(curve);
 	CHECK(changed_count == 3);
 	curve->add_point(Vector2(0, 1));
 	CHECK(changed_count == 4);
@@ -353,24 +496,24 @@ TEST_CASE("[Physics_material] Shared nested Curve refusal retains both authored 
 	Ref<Curve> curve;
 	curve.instantiate();
 	curve->add_point(Vector2(0, 1));
-	material->set_yield_curve(curve);
+	material->set_yield_stress(curve);
 	rigid->set_physics_material_override(material);
 	stationary->set_physics_material_override(material);
 	server->admission = ERR_INVALID_DATA;
 	curve->add_point(Vector2(1, 0.5));
 	CHECK(rigid->get_physics_material_override() == material);
 	CHECK(stationary->get_physics_material_override() == material);
-	for (RID body : {rigid->get_rid(), stationary->get_rid()}) {
+	for (RID body : { rigid->get_rid(), stationary->get_rid() }) {
 		Ref<PhysicsMaterial> snapshot = server->body_get_material(body);
 		REQUIRE(snapshot.is_valid());
-		CHECK(snapshot->get_yield_curve()->get_point_count() == 1);
+		CHECK(snapshot->get_yield_stress()->get_point_count() == 1);
 	}
 	server->admission = OK;
 	curve->add_point(Vector2(0.5, 0.75));
-	for (RID body : {rigid->get_rid(), stationary->get_rid()}) {
+	for (RID body : { rigid->get_rid(), stationary->get_rid() }) {
 		Ref<PhysicsMaterial> snapshot = server->body_get_material(body);
 		REQUIRE(snapshot.is_valid());
-		CHECK(snapshot->get_yield_curve()->get_point_count() == 3);
+		CHECK(snapshot->get_yield_stress()->get_point_count() == 3);
 	}
 	memdelete(rigid);
 	memdelete(stationary);

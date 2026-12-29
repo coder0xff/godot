@@ -374,6 +374,19 @@ public:
 		return result;
 	}
 
+	GDVIRTUAL2R(Error, _body_set_mass_mode, RID, PS3DE::BodyMassMode)
+	GDVIRTUAL1RC(PS3DE::BodyMassMode, _body_get_mass_mode, RID)
+	virtual Error body_set_mass_mode(RID p_body, PS3DE::BodyMassMode p_mode) override {
+		Error result = ERR_UNAVAILABLE;
+		GDVIRTUAL_CALL(_body_set_mass_mode, p_body, p_mode, result);
+		return result;
+	}
+	virtual PS3DE::BodyMassMode body_get_mass_mode(RID p_body) const override {
+		PS3DE::BodyMassMode result = PS3DE::BODY_MASS_MODE_CUSTOM;
+		GDVIRTUAL_CALL(_body_get_mass_mode, p_body, result);
+		return result;
+	}
+
 	EXBIND3(body_set_param, RID, PS3DE::BodyParameter, const Variant &)
 	EXBIND2RC(Variant, body_get_param, RID, PS3DE::BodyParameter)
 

@@ -407,6 +407,13 @@
 				Returns the [PhysicsDirectBodyState3D] of the body. Returns [code]null[/code] if the body is destroyed or removed from the physics space.
 			</description>
 		</method>
+		<method name="body_get_mass_mode" qualifiers="const">
+			<return type="int" enum="PhysicsServer3D.BodyMassMode" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Returns the body's mass mode. Servers without automatic mass support return [constant PhysicsServer3D.BODY_MASS_MODE_CUSTOM].
+			</description>
+		</method>
 		<method name="body_get_material" qualifiers="const">
 			<return type="Resource" />
 			<param index="0" name="body" type="RID" />
@@ -614,6 +621,14 @@
 				1. [code]state[/code]: a [PhysicsDirectBodyState3D], used to retrieve and modify the body's state,
 				2. [code skip-lint]userdata[/code]: a [Variant]; its value will be the [param userdata] passed into this method.
 				If [param userdata] is [code]null[/code], then [param callable] must take only the [code]state[/code] parameter.
+			</description>
+		</method>
+		<method name="body_set_mass_mode">
+			<return type="int" enum="Error" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="mode" type="int" enum="PhysicsServer3D.BodyMassMode" />
+			<description>
+				Sets the body's mass mode. Returns [constant ERR_UNAVAILABLE] if the server does not support this operation. On a server that supports automatic mass, writing [constant PhysicsServer3D.BODY_PARAM_MASS] selects custom mass.
 			</description>
 		</method>
 		<method name="body_set_material">
@@ -1888,6 +1903,12 @@
 		</constant>
 		<constant name="BODY_MODE_RIGID_LINEAR" value="3" enum="BodyMode">
 			Constant for linear rigid bodies. In this mode, a body can not rotate, and only its linear velocity is affected by external forces.
+		</constant>
+		<constant name="BODY_MASS_MODE_CUSTOM" value="0" enum="BodyMassMode">
+			The body uses its assigned mass.
+		</constant>
+		<constant name="BODY_MASS_MODE_AUTO" value="1" enum="BodyMassMode">
+			The physics server determines the body's mass.
 		</constant>
 		<constant name="BODY_PARAM_BOUNCE" value="0" enum="BodyParameter">
 			Constant to set/get a body's bounce factor.

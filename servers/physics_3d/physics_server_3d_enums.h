@@ -102,6 +102,11 @@ enum BodyDampMode {
 	BODY_DAMP_MODE_REPLACE,
 };
 
+enum BodyMassMode {
+	BODY_MASS_MODE_CUSTOM,
+	BODY_MASS_MODE_AUTO,
+};
+
 enum BodyParameter {
 	BODY_PARAM_BOUNCE,
 	BODY_PARAM_FRICTION,

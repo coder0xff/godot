@@ -49,6 +49,11 @@ public:
 		FREEZE_MODE_KINEMATIC,
 	};
 
+	enum MassMode {
+		MASS_MODE_CUSTOM = PS3DE::BODY_MASS_MODE_CUSTOM,
+		MASS_MODE_AUTO = PS3DE::BODY_MASS_MODE_AUTO,
+	};
+
 	enum CenterOfMassMode {
 		CENTER_OF_MASS_MODE_AUTO,
 		CENTER_OF_MASS_MODE_CUSTOM,
@@ -66,6 +71,8 @@ private:
 	FreezeMode freeze_mode = FREEZE_MODE_STATIC;
 
 	real_t mass = 1.0;
+	MassMode mass_mode = MASS_MODE_CUSTOM;
+	bool warned_mass_mode_unsupported = false;
 	Vector3 inertia;
 	CenterOfMassMode center_of_mass_mode = CENTER_OF_MASS_MODE_AUTO;
 	Vector3 center_of_mass;
@@ -161,7 +168,10 @@ public:
 	void set_mass(real_t p_mass);
 	real_t get_mass() const;
 
-	virtual real_t get_inverse_mass() const override { return 1.0 / mass; }
+	void set_mass_mode(MassMode p_mode);
+	MassMode get_mass_mode() const;
+
+	virtual real_t get_inverse_mass() const override;
 
 	void set_inertia(const Vector3 &p_inertia);
 	const Vector3 &get_inertia() const;
@@ -276,5 +286,6 @@ private:
 };
 
 VARIANT_ENUM_CAST(RigidBody3D::FreezeMode);
+VARIANT_ENUM_CAST(RigidBody3D::MassMode);
 VARIANT_ENUM_CAST(RigidBody3D::CenterOfMassMode);
 VARIANT_ENUM_CAST(RigidBody3D::DampMode);

@@ -102,26 +102,26 @@ void PhysicsMaterial::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("clear_emissivity"), &PhysicsMaterial::clear_emissivity);
 	ClassDB::bind_method(D_METHOD("_set_emissivity", "value"), &PhysicsMaterial::_set_emissivity);
 	ClassDB::bind_method(D_METHOD("_get_emissivity"), &PhysicsMaterial::_get_emissivity);
-	ClassDB::bind_method(D_METHOD("set_yield_enabled", "yield_enabled"), &PhysicsMaterial::set_yield_enabled);
-	ClassDB::bind_method(D_METHOD("is_yield_enabled"), &PhysicsMaterial::is_yield_enabled);
-	ClassDB::bind_method(D_METHOD("has_yield_enabled"), &PhysicsMaterial::has_yield_enabled);
-	ClassDB::bind_method(D_METHOD("clear_yield_enabled"), &PhysicsMaterial::clear_yield_enabled);
-	ClassDB::bind_method(D_METHOD("_set_yield_enabled", "value"), &PhysicsMaterial::_set_yield_enabled);
-	ClassDB::bind_method(D_METHOD("_get_yield_enabled"), &PhysicsMaterial::_get_yield_enabled);
 	ClassDB::bind_method(D_METHOD("set_yield_stress", "yield_stress"), &PhysicsMaterial::set_yield_stress);
 	ClassDB::bind_method(D_METHOD("get_yield_stress"), &PhysicsMaterial::get_yield_stress);
-	ClassDB::bind_method(D_METHOD("has_yield_stress"), &PhysicsMaterial::has_yield_stress);
-	ClassDB::bind_method(D_METHOD("clear_yield_stress"), &PhysicsMaterial::clear_yield_stress);
-	ClassDB::bind_method(D_METHOD("_set_yield_stress", "value"), &PhysicsMaterial::_set_yield_stress);
-	ClassDB::bind_method(D_METHOD("_get_yield_stress"), &PhysicsMaterial::_get_yield_stress);
-	ClassDB::bind_method(D_METHOD("set_yield_curve", "yield_curve"), &PhysicsMaterial::set_yield_curve);
-	ClassDB::bind_method(D_METHOD("get_yield_curve"), &PhysicsMaterial::get_yield_curve);
-	ClassDB::bind_method(D_METHOD("has_yield_curve"), &PhysicsMaterial::has_yield_curve);
-	ClassDB::bind_method(D_METHOD("clear_yield_curve"), &PhysicsMaterial::clear_yield_curve);
-	ClassDB::bind_method(D_METHOD("_set_yield_curve", "value"), &PhysicsMaterial::_set_yield_curve);
-	ClassDB::bind_method(D_METHOD("_get_yield_curve"), &PhysicsMaterial::_get_yield_curve);
-	ClassDB::bind_method(D_METHOD("has_yield"), &PhysicsMaterial::has_yield);
-	ClassDB::bind_method(D_METHOD("clear_yield"), &PhysicsMaterial::clear_yield);
+	ClassDB::bind_method(D_METHOD("set_stiffness", "stiffness"), &PhysicsMaterial::set_stiffness);
+	ClassDB::bind_method(D_METHOD("get_stiffness"), &PhysicsMaterial::get_stiffness);
+	ClassDB::bind_method(D_METHOD("set_volume_stiffness_factor", "volume_stiffness_factor"), &PhysicsMaterial::set_volume_stiffness_factor);
+	ClassDB::bind_method(D_METHOD("get_volume_stiffness_factor"), &PhysicsMaterial::get_volume_stiffness_factor);
+	ClassDB::bind_method(D_METHOD("has_volume_stiffness_factor"), &PhysicsMaterial::has_volume_stiffness_factor);
+	ClassDB::bind_method(D_METHOD("clear_volume_stiffness_factor"), &PhysicsMaterial::clear_volume_stiffness_factor);
+	ClassDB::bind_method(D_METHOD("_set_volume_stiffness_factor", "value"), &PhysicsMaterial::_set_volume_stiffness_factor);
+	ClassDB::bind_method(D_METHOD("_get_volume_stiffness_factor"), &PhysicsMaterial::_get_volume_stiffness_factor);
+	ClassDB::bind_method(D_METHOD("set_damping", "damping"), &PhysicsMaterial::set_damping);
+	ClassDB::bind_method(D_METHOD("get_damping"), &PhysicsMaterial::get_damping);
+	ClassDB::bind_method(D_METHOD("set_hardening_modulus", "hardening_modulus"), &PhysicsMaterial::set_hardening_modulus);
+	ClassDB::bind_method(D_METHOD("get_hardening_modulus"), &PhysicsMaterial::get_hardening_modulus);
+	ClassDB::bind_method(D_METHOD("set_hardening_limit", "hardening_limit"), &PhysicsMaterial::set_hardening_limit);
+	ClassDB::bind_method(D_METHOD("get_hardening_limit"), &PhysicsMaterial::get_hardening_limit);
+	ClassDB::bind_method(D_METHOD("set_ultimate_strength_in_tension", "ultimate_strength_in_tension"), &PhysicsMaterial::set_ultimate_strength_in_tension);
+	ClassDB::bind_method(D_METHOD("get_ultimate_strength_in_tension"), &PhysicsMaterial::get_ultimate_strength_in_tension);
+	ClassDB::bind_method(D_METHOD("set_ultimate_strength_in_compression", "ultimate_strength_in_compression"), &PhysicsMaterial::set_ultimate_strength_in_compression);
+	ClassDB::bind_method(D_METHOD("get_ultimate_strength_in_compression"), &PhysicsMaterial::get_ultimate_strength_in_compression);
 	ClassDB::bind_method(D_METHOD("get_material_revision"), &PhysicsMaterial::get_material_revision);
 	ClassDB::bind_method(D_METHOD("_set_fields_set_flags", "flags"), &PhysicsMaterial::_set_fields_set_flags);
 	ClassDB::bind_method(D_METHOD("_get_fields_set_flags"), &PhysicsMaterial::_get_fields_set_flags);
@@ -140,9 +140,15 @@ void PhysicsMaterial::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "resistivity", PROPERTY_HINT_RANGE, "0,10000000000000,0.000000000001,or_greater,suffix:Ω m", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CHECKABLE), "_set_resistivity", "_get_resistivity");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "resistivity_temperature_coefficient", PROPERTY_HINT_RANGE, "-1,1,0.000001,or_less,or_greater,suffix:1/K", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CHECKABLE), "_set_resistivity_temperature_coefficient", "_get_resistivity_temperature_coefficient");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "emissivity", PROPERTY_HINT_RANGE, "0,1,0.001", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CHECKABLE), "_set_emissivity", "_get_emissivity");
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "yield_enabled", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CHECKABLE), "_set_yield_enabled", "_get_yield_enabled");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "yield_stress", PROPERTY_HINT_RANGE, "0,1000000000000,1,or_greater,suffix:Pa", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CHECKABLE), "_set_yield_stress", "_get_yield_stress");
-	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "yield_curve", PROPERTY_HINT_RESOURCE_TYPE, "Curve", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CHECKABLE), "_set_yield_curve", "_get_yield_curve");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "yield_stress", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_yield_stress", "get_yield_stress");
+	ADD_GROUP("Mechanics", "");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "stiffness", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_stiffness", "get_stiffness");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "volume_stiffness_factor", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CHECKABLE), "_set_volume_stiffness_factor", "_get_volume_stiffness_factor");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "damping", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_damping", "get_damping");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "hardening_modulus", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_hardening_modulus", "get_hardening_modulus");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "hardening_limit", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_hardening_limit", "get_hardening_limit");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "ultimate_strength_in_tension", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_ultimate_strength_in_tension", "get_ultimate_strength_in_tension");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "ultimate_strength_in_compression", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_ultimate_strength_in_compression", "get_ultimate_strength_in_compression");
 	// Persist the explicit flags even when a set value is equal to its dormant zero/false/null.
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "_fields_set_flags", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_INTERNAL), "_set_fields_set_flags", "_get_fields_set_flags");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "material_revision", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY), "", "get_material_revision");
@@ -212,8 +218,8 @@ void PhysicsMaterial::_validate_property(PropertyInfo &p_property) const {
 	if (p_property.name == "emissivity") {
 		flag = FIELD_EMISSIVITY;
 	}
-	if (p_property.name == "yield_enabled" || p_property.name == "yield_stress" || p_property.name == "yield_curve") {
-		flag = FIELD_YIELD;
+	if (p_property.name == "volume_stiffness_factor") {
+		flag = FIELD_VOLUME_STIFFNESS_FACTOR;
 	}
 	if (flag) {
 		if (fields_set_flags & flag) {
@@ -449,76 +455,81 @@ void PhysicsMaterial::_set_emissivity(const Variant &p_value) {
 	set_emissivity(p_value);
 }
 
-void PhysicsMaterial::set_yield_enabled(bool p_enabled) {
-	bool flags_changed = !has_yield();
-	yield_enabled = p_enabled;
-	fields_set_flags |= FIELD_YIELD;
-	_material_changed(flags_changed);
-}
-
-void PhysicsMaterial::set_yield_stress(double p_stress) {
-	bool flags_changed = !has_yield();
-	yield_stress = p_stress;
-	fields_set_flags |= FIELD_YIELD;
-	_material_changed(flags_changed);
-}
-
-void PhysicsMaterial::set_yield_curve(const Ref<Curve> &p_curve) {
-	bool flags_changed = !has_yield();
-	if (yield_curve.is_valid()) {
-		yield_curve->disconnect_changed(callable_mp(this, &PhysicsMaterial::_yield_curve_changed));
+template <Ref<Curve> PhysicsMaterial::*Slot>
+void PhysicsMaterial::_set_curve(const Ref<Curve> &p_curve) {
+	Ref<Curve> &curve = this->*Slot;
+	if (curve == p_curve) {
+		return;
 	}
-	yield_curve = p_curve;
-	if (yield_curve.is_valid()) {
-		yield_curve->connect_changed(callable_mp(this, &PhysicsMaterial::_yield_curve_changed));
+	// A shared resource needs its own connection for each material slot.
+	const Callable changed = callable_mp(this, &PhysicsMaterial::_curve_changed<Slot>);
+	if (curve.is_valid()) {
+		curve->disconnect_changed(changed);
 	}
-	fields_set_flags |= FIELD_YIELD;
-	_material_changed(flags_changed);
-}
-
-void PhysicsMaterial::_yield_curve_changed() {
+	curve = p_curve;
+	if (curve.is_valid()) {
+		curve->connect_changed(changed);
+	}
 	_material_changed();
 }
 
-void PhysicsMaterial::clear_yield() {
-	if (!has_yield()) {
+template <Ref<Curve> PhysicsMaterial::*Slot>
+void PhysicsMaterial::_curve_changed() {
+	_material_changed();
+}
+
+void PhysicsMaterial::set_yield_stress(const Ref<Curve> &p_curve) {
+	_set_curve<&PhysicsMaterial::yield_stress>(p_curve);
+}
+
+void PhysicsMaterial::set_stiffness(const Ref<Curve> &p_curve) {
+	_set_curve<&PhysicsMaterial::stiffness>(p_curve);
+}
+
+void PhysicsMaterial::set_damping(const Ref<Curve> &p_curve) {
+	_set_curve<&PhysicsMaterial::damping>(p_curve);
+}
+
+void PhysicsMaterial::set_hardening_modulus(const Ref<Curve> &p_curve) {
+	_set_curve<&PhysicsMaterial::hardening_modulus>(p_curve);
+}
+
+void PhysicsMaterial::set_hardening_limit(const Ref<Curve> &p_curve) {
+	_set_curve<&PhysicsMaterial::hardening_limit>(p_curve);
+}
+
+void PhysicsMaterial::set_ultimate_strength_in_tension(const Ref<Curve> &p_curve) {
+	_set_curve<&PhysicsMaterial::ultimate_strength_in_tension>(p_curve);
+}
+
+void PhysicsMaterial::set_ultimate_strength_in_compression(const Ref<Curve> &p_curve) {
+	_set_curve<&PhysicsMaterial::ultimate_strength_in_compression>(p_curve);
+}
+
+void PhysicsMaterial::set_volume_stiffness_factor(double p_factor) {
+	ERR_FAIL_COND_MSG(!Math::is_finite(p_factor) || p_factor < 0.0, "volume_stiffness_factor must be finite and nonnegative.");
+	const bool flags_changed = !has_volume_stiffness_factor();
+	volume_stiffness_factor = p_factor;
+	fields_set_flags |= FIELD_VOLUME_STIFFNESS_FACTOR;
+	_material_changed(flags_changed);
+}
+
+void PhysicsMaterial::clear_volume_stiffness_factor() {
+	if (!has_volume_stiffness_factor()) {
 		return;
 	}
-	if (yield_curve.is_valid()) {
-		yield_curve->disconnect_changed(callable_mp(this, &PhysicsMaterial::_yield_curve_changed));
-	}
-	yield_curve.unref();
-	yield_enabled = false;
-	yield_stress = 0.0;
-	fields_set_flags &= ~uint64_t(FIELD_YIELD);
+	volume_stiffness_factor = 0.0;
+	fields_set_flags &= ~uint64_t(FIELD_VOLUME_STIFFNESS_FACTOR);
 	_material_changed(true);
 }
 
-void PhysicsMaterial::_set_yield_enabled(const Variant &p_value) {
+void PhysicsMaterial::_set_volume_stiffness_factor(const Variant &p_value) {
 	if (p_value.get_type() == Variant::NIL) {
-		clear_yield();
+		clear_volume_stiffness_factor();
 		return;
 	}
-	ERR_FAIL_COND(p_value.get_type() != Variant::BOOL);
-	set_yield_enabled(p_value);
+	ERR_FAIL_COND_MSG(p_value.get_type() != Variant::FLOAT && p_value.get_type() != Variant::INT, "volume_stiffness_factor must be a number.");
+	set_volume_stiffness_factor(p_value);
 }
 
-void PhysicsMaterial::_set_yield_stress(const Variant &p_value) {
-	if (p_value.get_type() == Variant::NIL) {
-		clear_yield();
-		return;
-	}
-	ERR_FAIL_COND(p_value.get_type() != Variant::FLOAT && p_value.get_type() != Variant::INT);
-	set_yield_stress(p_value);
-}
-
-void PhysicsMaterial::_set_yield_curve(const Variant &p_value) {
-	if (p_value.get_type() == Variant::NIL) {
-		clear_yield();
-		return;
-	}
-	Ref<Curve> curve = p_value;
-	ERR_FAIL_COND(curve.is_null() && p_value.get_type() != Variant::OBJECT);
-	set_yield_curve(curve);
-}
 #endif // !defined(PHYSICS_2D_DISABLED) || !defined(PHYSICS_3D_DISABLED)

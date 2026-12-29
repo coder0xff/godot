@@ -342,12 +342,52 @@ RigidBody3D::FreezeMode RigidBody3D::get_freeze_mode() const {
 
 void RigidBody3D::set_mass(real_t p_mass) {
 	ERR_FAIL_COND(p_mass <= 0);
+	const bool mode_changed = mass_mode != MASS_MODE_CUSTOM;
+	mass_mode = MASS_MODE_CUSTOM;
 	mass = p_mass;
 	PhysicsServer3D::get_singleton()->body_set_param(get_rid(), PS3DE::BODY_PARAM_MASS, mass);
+	if (mode_changed) {
+		notify_property_list_changed();
+	}
 }
 
 real_t RigidBody3D::get_mass() const {
+	if (mass_mode == MASS_MODE_AUTO) {
+		return PhysicsServer3D::get_singleton()->body_get_param(get_rid(), PS3DE::BODY_PARAM_MASS);
+	}
 	return mass;
+}
+
+void RigidBody3D::set_mass_mode(MassMode p_mode) {
+	ERR_FAIL_COND(p_mode != MASS_MODE_CUSTOM && p_mode != MASS_MODE_AUTO);
+	if (mass_mode == p_mode) {
+		return;
+	}
+	if (p_mode == MASS_MODE_CUSTOM) {
+		set_mass(mass);
+		return;
+	}
+
+	const Error result = PhysicsServer3D::get_singleton()->body_set_mass_mode(get_rid(), PS3DE::BODY_MASS_MODE_AUTO);
+	if (result == ERR_UNAVAILABLE) {
+		if (!warned_mass_mode_unsupported) {
+			warned_mass_mode_unsupported = true;
+			WARN_PRINT(vformat("The physics server does not support automatic mass for '%s'. The mass already set on the server will be used.", get_name()));
+		}
+	} else {
+		ERR_FAIL_COND_MSG(result != OK, vformat("Could not enable automatic mass for '%s'.", get_name()));
+	}
+	mass_mode = MASS_MODE_AUTO;
+	notify_property_list_changed();
+}
+
+RigidBody3D::MassMode RigidBody3D::get_mass_mode() const {
+	return mass_mode;
+}
+
+real_t RigidBody3D::get_inverse_mass() const {
+	const real_t effective_mass = get_mass();
+	return effective_mass == 0.0 ? 0.0 : 1.0 / effective_mass;
 }
 
 void RigidBody3D::set_inertia(const Vector3 &p_inertia) {
@@ -695,6 +735,8 @@ PackedStringArray RigidBody3D::get_configuration_warnings() const {
 void RigidBody3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_mass", "mass"), &RigidBody3D::set_mass);
 	ClassDB::bind_method(D_METHOD("get_mass"), &RigidBody3D::get_mass);
+	ClassDB::bind_method(D_METHOD("set_mass_mode", "mode"), &RigidBody3D::set_mass_mode);
+	ClassDB::bind_method(D_METHOD("get_mass_mode"), &RigidBody3D::get_mass_mode);
 
 	ClassDB::bind_method(D_METHOD("set_inertia", "inertia"), &RigidBody3D::set_inertia);
 	ClassDB::bind_method(D_METHOD("get_inertia"), &RigidBody3D::get_inertia);
@@ -794,6 +836,7 @@ void RigidBody3D::_bind_methods() {
 	GDVIRTUAL_BIND(_split_piece, "piece", "mass_share");
 	GDVIRTUAL_BIND(_split_shape, "piece", "shape_idx", "shape", "from_shape_idx");
 
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "mass_mode", PROPERTY_HINT_ENUM, "Custom,Auto"), "set_mass_mode", "get_mass_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "mass", PROPERTY_HINT_RANGE, "0.001,1000,0.001,or_greater,exp,suffix:kg"), "set_mass", "get_mass");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "physics_material_override", PROPERTY_HINT_RESOURCE_TYPE, PhysicsMaterial::get_class_static()), "set_physics_material_override", "get_physics_material_override");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "gravity_scale", PROPERTY_HINT_RANGE, "-8,8,0.001,or_less,or_greater"), "set_gravity_scale", "get_gravity_scale");
@@ -837,6 +880,9 @@ void RigidBody3D::_bind_methods() {
 	BIND_ENUM_CONSTANT(FREEZE_MODE_STATIC);
 	BIND_ENUM_CONSTANT(FREEZE_MODE_KINEMATIC);
 
+	BIND_ENUM_CONSTANT(MASS_MODE_CUSTOM);
+	BIND_ENUM_CONSTANT(MASS_MODE_AUTO);
+
 	BIND_ENUM_CONSTANT(CENTER_OF_MASS_MODE_AUTO);
 	BIND_ENUM_CONSTANT(CENTER_OF_MASS_MODE_CUSTOM);
 
@@ -845,6 +891,9 @@ void RigidBody3D::_bind_methods() {
 }
 
 void RigidBody3D::_validate_property(PropertyInfo &p_property) const {
+	if (mass_mode == MASS_MODE_AUTO && p_property.name == "mass") {
+		p_property.usage &= ~(PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_EDITOR);
+	}
 	if (!Engine::get_singleton()->is_editor_hint()) {
 		return;
 	}
