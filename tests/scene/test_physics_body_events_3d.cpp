@@ -654,7 +654,7 @@ TEST_CASE("[PhysicsServer3D][Body events] Adoption reads the piece and only regi
 	}
 	const Transform3D game_pose = Transform3D(Basis(), Vector3(5, 6, 7));
 	if (move_in_ready) {
-		node->connect("ready", callable_mp(node, &Node3D::set_global_transform).bind(game_pose), Object::CONNECT_ONE_SHOT);
+		node->connect("ready", callable_mp(static_cast<Node3D *>(node), &Node3D::set_global_transform).bind(game_pose), Object::CONNECT_ONE_SHOT);
 	}
 	parent->add_child(node);
 	scene.tree->flush_transform_notifications();
@@ -759,7 +759,7 @@ public:
 		} else if (p_method == "_body_remove_shape") {
 			const int index = *p_args[1];
 			Vector<RID> *shapes = slots.getptr(rid);
-			CHECK(shapes && index >= 0 && index < shapes->size());
+			CHECK((shapes && index >= 0 && index < shapes->size()));
 			if (shapes && index >= 0 && index < shapes->size()) {
 				shapes->remove_at(index);
 			}
@@ -954,7 +954,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A second split moves a computed shape 
 		return;
 	}
 	RigidBody3D *first_node = Object::cast_to<RigidBody3D>(parent->get_child(1));
-	REQUIRE(first_node && first_node->get_child_count() == 1);
+	REQUIRE((first_node && first_node->get_child_count() == 1));
 	if (!first_node || first_node->get_child_count() != 1) {
 		return;
 	}
@@ -1029,8 +1029,8 @@ static void free_source_from_split_signal(const TypedArray<RigidBody3D> &p_piece
 	if (p_pieces.size() == 2) {
 		const RigidBody3D *source = Object::cast_to<RigidBody3D>(p_pieces[0].get_validated_object());
 		const RigidBody3D *piece = Object::cast_to<RigidBody3D>(p_pieces[1].get_validated_object());
-		CHECK(source && source->get_instance_id() == p_source);
-		CHECK(piece && piece->is_inside_tree());
+		CHECK((source && source->get_instance_id() == p_source));
+		CHECK((piece && piece->is_inside_tree()));
 	}
 	free_split_source(p_source);
 }
@@ -1536,7 +1536,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A scripted split preserves native moti
 	CHECK(server.available_piece.is_null());
 
 	for (int tick = 0; tick < 300; tick++) {
-		INFO(tick + 1);
+		INFO((tick + 1));
 		server.step(real_t(1.0 / 60.0));
 		server.sync();
 		server.flush_queries();
