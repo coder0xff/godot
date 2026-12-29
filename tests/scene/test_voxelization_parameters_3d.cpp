@@ -454,12 +454,17 @@ static FallingBody floor_and_body(PhysicsServer3D &p_server, RID p_floor_shape, 
 }
 
 static bool same_transform_bits(const Transform3D &p_first, const Transform3D &p_second) {
+	const auto same_vector_bits = [](const Vector3 &p_a, const Vector3 &p_b) {
+		return std::memcmp(&p_a.x, &p_b.x, sizeof(real_t)) == 0 &&
+				std::memcmp(&p_a.y, &p_b.y, sizeof(real_t)) == 0 &&
+				std::memcmp(&p_a.z, &p_b.z, sizeof(real_t)) == 0;
+	};
 	for (int i = 0; i < 3; i++) {
-		if (std::memcmp(p_first.basis[i].coord, p_second.basis[i].coord, 3 * sizeof(real_t)) != 0) {
+		if (!same_vector_bits(p_first.basis[i], p_second.basis[i])) {
 			return false;
 		}
 	}
-	return std::memcmp(p_first.origin.coord, p_second.origin.coord, 3 * sizeof(real_t)) == 0;
+	return same_vector_bits(p_first.origin, p_second.origin);
 }
 
 TEST_CASE("[PhysicsServer3D][Voxelization] The unset calls match the old bindings for 300 ticks") {
