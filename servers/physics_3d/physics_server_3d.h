@@ -206,6 +206,10 @@ public:
 
 	virtual Error body_set_event_listener(RID p_body, const Ref<PhysicsBodyEventListener3D> &p_listener) { return ERR_UNAVAILABLE; }
 
+	// Automatic mass is optional. Servers without it retain the authored mass.
+	virtual Error body_set_mass_mode(RID p_body, PS3DE::BodyMassMode p_mode) { return ERR_UNAVAILABLE; }
+	virtual PS3DE::BodyMassMode body_get_mass_mode(RID p_body) const { return PS3DE::BODY_MASS_MODE_CUSTOM; }
+
 	virtual void body_set_param(RID p_body, PS3DE::BodyParameter p_param, const Variant &p_value) = 0;
 	virtual Variant body_get_param(RID p_body, PS3DE::BodyParameter p_param) const = 0;
 
@@ -414,6 +418,7 @@ VARIANT_ENUM_CAST_EXT(PS3DE::SpaceParameter, PhysicsServer3D::SpaceParameter);
 VARIANT_ENUM_CAST_EXT(PS3DE::AreaParameter, PhysicsServer3D::AreaParameter);
 VARIANT_ENUM_CAST_EXT(PS3DE::AreaSpaceOverrideMode, PhysicsServer3D::AreaSpaceOverrideMode);
 VARIANT_ENUM_CAST_EXT(PS3DE::BodyMode, PhysicsServer3D::BodyMode);
+VARIANT_ENUM_CAST_EXT(PS3DE::BodyMassMode, PhysicsServer3D::BodyMassMode);
 VARIANT_ENUM_CAST_EXT(PS3DE::BodyParameter, PhysicsServer3D::BodyParameter);
 VARIANT_ENUM_CAST_EXT(PS3DE::BodyDampMode, PhysicsServer3D::BodyDampMode);
 VARIANT_ENUM_CAST_EXT(PS3DE::BodyState, PhysicsServer3D::BodyState);

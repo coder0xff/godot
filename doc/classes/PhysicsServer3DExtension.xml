@@ -337,6 +337,13 @@
 			<description>
 			</description>
 		</method>
+		<method name="_body_get_mass_mode" qualifiers="virtual const">
+			<return type="int" enum="PhysicsServer3D.BodyMassMode" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Returns the body's mass mode. Servers without automatic mass support return [constant PhysicsServer3D.BODY_MASS_MODE_CUSTOM].
+			</description>
+		</method>
 		<method name="_body_get_material" qualifiers="virtual const">
 			<return type="Resource" />
 			<param index="0" name="body" type="RID" />
@@ -526,6 +533,14 @@
 			<param index="1" name="callable" type="Callable" />
 			<param index="2" name="userdata" type="Variant" />
 			<description>
+			</description>
+		</method>
+		<method name="_body_set_mass_mode" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="mode" type="int" enum="PhysicsServer3D.BodyMassMode" />
+			<description>
+				Sets the body's mass mode. Returns [constant ERR_UNAVAILABLE] if the server does not support this operation. On a server that supports automatic mass, writing [constant PhysicsServer3D.BODY_PARAM_MASS] selects custom mass.
 			</description>
 		</method>
 		<method name="_body_set_material" qualifiers="virtual">

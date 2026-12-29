@@ -221,6 +221,9 @@ public:
 
 	FUNC2R(Error, body_set_event_listener, RID, const Ref<PhysicsBodyEventListener3D> &);
 
+	FUNC2R(Error, body_set_mass_mode, RID, PS3DE::BodyMassMode);
+	FUNC1RC(PS3DE::BodyMassMode, body_get_mass_mode, RID);
+
 	FUNC3(body_set_param, RID, PS3DE::BodyParameter, const Variant &);
 	FUNC2RC(Variant, body_get_param, RID, PS3DE::BodyParameter);
 

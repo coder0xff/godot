@@ -241,7 +241,11 @@
 			If [code]true[/code], the body cannot rotate. Gravity and forces only apply linear movement.
 		</member>
 		<member name="mass" type="float" setter="set_mass" getter="get_mass" default="1.0">
+			In [constant MASS_MODE_AUTO], this returns the mass reported by the physics server. Assigning a value selects [constant MASS_MODE_CUSTOM].
 			The body's mass.
+		</member>
+		<member name="mass_mode" type="int" setter="set_mass_mode" getter="get_mass_mode" enum="RigidBody3D.MassMode" default="0">
+			Selects whether [member mass] is assigned or determined by the physics server. Automatic mass is available only on servers that support it. When the server does not support automatic mass, the body warns once and keeps its assigned mass.
 		</member>
 		<member name="max_contacts_reported" type="int" setter="set_max_contacts_reported" getter="get_max_contacts_reported" default="0">
 			The maximum number of contacts that will be recorded. Requires a value greater than 0 and [member contact_monitor] to be set to [code]true[/code] to start to register contacts. Use [method get_contact_count] to retrieve the count or [method get_colliding_bodies] to retrieve bodies that have been collided with.
@@ -309,6 +313,12 @@
 		</constant>
 		<constant name="FREEZE_MODE_KINEMATIC" value="1" enum="FreezeMode">
 			Kinematic body freeze mode. Similar to [constant FREEZE_MODE_STATIC], but collides with other bodies along its path when moved. Useful for a frozen body that needs to be animated.
+		</constant>
+		<constant name="MASS_MODE_CUSTOM" value="0" enum="MassMode">
+			The body uses its assigned [member mass].
+		</constant>
+		<constant name="MASS_MODE_AUTO" value="1" enum="MassMode">
+			The physics server determines the body's mass.
 		</constant>
 		<constant name="CENTER_OF_MASS_MODE_AUTO" value="0" enum="CenterOfMassMode">
 			In this mode, the body's center of mass is calculated automatically based on its shapes. This assumes that the shapes' origins are also their center of mass.

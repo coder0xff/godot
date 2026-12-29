@@ -201,6 +201,9 @@ void PhysicsServer3D::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("body_set_event_listener", "body", "listener"), &PhysicsServer3D::body_set_event_listener);
 
+	ClassDB::bind_method(D_METHOD("body_set_mass_mode", "body", "mode"), &PhysicsServer3D::body_set_mass_mode);
+	ClassDB::bind_method(D_METHOD("body_get_mass_mode", "body"), &PhysicsServer3D::body_get_mass_mode);
+
 	ClassDB::bind_method(D_METHOD("body_set_param", "body", "param", "value"), &PhysicsServer3D::body_set_param);
 	ClassDB::bind_method(D_METHOD("body_get_param", "body", "param"), &PhysicsServer3D::body_get_param);
 
@@ -501,6 +504,9 @@ void PhysicsServer3D::_bind_methods() {
 	BIND_ENUM_CONSTANT(PS3DE::BODY_MODE_KINEMATIC);
 	BIND_ENUM_CONSTANT(PS3DE::BODY_MODE_RIGID);
 	BIND_ENUM_CONSTANT(PS3DE::BODY_MODE_RIGID_LINEAR);
+
+	BIND_ENUM_CONSTANT(PS3DE::BODY_MASS_MODE_CUSTOM);
+	BIND_ENUM_CONSTANT(PS3DE::BODY_MASS_MODE_AUTO);
 
 	BIND_ENUM_CONSTANT(PS3DE::BODY_PARAM_BOUNCE);
 	BIND_ENUM_CONSTANT(PS3DE::BODY_PARAM_FRICTION);
