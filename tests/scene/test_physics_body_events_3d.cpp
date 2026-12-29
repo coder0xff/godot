@@ -1688,7 +1688,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A scripted split preserves native moti
 	CHECK(server.available_piece.is_null());
 
 	for (int tick = 0; tick < 300; tick++) {
-		INFO((tick + 1));
+		INFO("tick ", tick + 1);
 		server.step(real_t(1.0 / 60.0));
 		server.sync();
 		server.flush_queries();

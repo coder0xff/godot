@@ -311,10 +311,11 @@ void RigidBody3DEventListener::_reconcile_keeper(RigidBody3D &p_body, const Spli
 			continue;
 		}
 		const OldSplitShape &old = p_split.old_shapes[index];
-		CollisionObject3D::ShapeData *owner = p_body.shapes.getptr(old.owner);
-		if (!owner) {
+		RBMap<uint32_t, CollisionObject3D::ShapeData>::Element *entry = p_body.shapes.find(old.owner);
+		if (!entry) {
 			continue;
 		}
+		CollisionObject3D::ShapeData *owner = &entry->value();
 		for (int slot = 0; slot < owner->shapes.size(); slot++) {
 			if (owner->shapes[slot].index == index) {
 				p_body._forget_shape_owner_slot(old.owner, slot);
