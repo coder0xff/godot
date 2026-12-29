@@ -42,7 +42,7 @@
 
 #include <memory>
 
-namespace {
+namespace RigidBody3DEventListenerHelpers {
 
 struct OldSplitShape {
 	uint32_t owner = 0;
@@ -144,7 +144,7 @@ struct ScriptCalls {
 	TypedArray<RID> unassigned_claims;
 };
 
-void release_split_claims(ObjectID p_server_id, const TypedArray<RID> &p_rids) {
+inline void release_split_claims(ObjectID p_server_id, const TypedArray<RID> &p_rids) {
 	for (int i = 0; i < p_rids.size(); i++) {
 		PhysicsServer3D *server = ObjectDB::get_instance<PhysicsServer3D>(p_server_id);
 		if (!server) {
@@ -189,10 +189,19 @@ struct SplitNotices {
 	}
 };
 
-} // namespace
+} // namespace RigidBody3DEventListenerHelpers
 
 class RigidBody3DEventListener : public PhysicsBodyEventListener3D {
 	GDSOFTCLASS(RigidBody3DEventListener, PhysicsBodyEventListener3D);
+
+	using OldSplitMesh = RigidBody3DEventListenerHelpers::OldSplitMesh;
+	using OldSplitShape = RigidBody3DEventListenerHelpers::OldSplitShape;
+	using ScriptCalls = RigidBody3DEventListenerHelpers::ScriptCalls;
+	using SplitFactoryResult = RigidBody3DEventListenerHelpers::SplitFactoryResult;
+	using SplitMeshNotice = RigidBody3DEventListenerHelpers::SplitMeshNotice;
+	using SplitNotices = RigidBody3DEventListenerHelpers::SplitNotices;
+	using SplitPieceNotice = RigidBody3DEventListenerHelpers::SplitPieceNotice;
+	using SplitShapeNotice = RigidBody3DEventListenerHelpers::SplitShapeNotice;
 
 	ObjectID body_id;
 	ObjectID intended_parent_id;
@@ -248,7 +257,7 @@ Ref<PhysicsBodyEventListener3D> RigidBody3D::_create_body_event_listener(ObjectI
 	return Ref<PhysicsBodyEventListener3D>(memnew(RigidBody3DEventListener(p_body)));
 }
 
-Vector<OldSplitShape> RigidBody3DEventListener::_collect_shapes(const RigidBody3D &p_body) {
+Vector<RigidBody3DEventListener::OldSplitShape> RigidBody3DEventListener::_collect_shapes(const RigidBody3D &p_body) {
 	Vector<OldSplitShape> result;
 	for (const KeyValue<uint32_t, CollisionObject3D::ShapeData> &entry : p_body.shapes) {
 		for (const CollisionObject3D::ShapeData::ShapeBase &slot : entry.value.shapes) {
@@ -272,7 +281,7 @@ Vector<OldSplitShape> RigidBody3DEventListener::_collect_shapes(const RigidBody3
 	return result;
 }
 
-Vector<OldSplitMesh> RigidBody3DEventListener::_collect_meshes(const RigidBody3D &p_body) {
+Vector<RigidBody3DEventListener::OldSplitMesh> RigidBody3DEventListener::_collect_meshes(const RigidBody3D &p_body) {
 	Vector<OldSplitMesh> result;
 	for (int i = 0; i < p_body.get_child_count(); i++) {
 		Node *child = p_body.get_child(i);
@@ -356,7 +365,7 @@ void RigidBody3DEventListener::_reconcile_keeper(RigidBody3D &p_body, const Spli
 	}
 }
 
-SplitPieceNotice *RigidBody3DEventListener::_find_pending_piece(RID p_piece) {
+RigidBody3DEventListener::SplitPieceNotice *RigidBody3DEventListener::_find_pending_piece(RID p_piece) {
 	if (pending) {
 		for (SplitPieceNotice &piece : pending->pieces) {
 			if (piece.rid == p_piece) {
@@ -930,7 +939,7 @@ void RigidBody3DEventListener::_flush_script_calls() {
 		for (const Callable &call : batch.calls) {
 			call.call();
 		}
-		release_split_claims(batch.claim_server, batch.unassigned_claims);
+		RigidBody3DEventListenerHelpers::release_split_claims(batch.claim_server, batch.unassigned_claims);
 		if (batch.after_release.is_valid()) {
 			batch.after_release.call();
 		}
@@ -977,14 +986,14 @@ void RigidBody3DEventListener::_call_split_shape(RID p_piece, int p_index, RID p
 RigidBody3DEventListener::~RigidBody3DEventListener() {
 	for (const ScriptCalls &batch : pending_script_calls) {
 		if (!batch.unassigned_claims.is_empty()) {
-			callable_mp_static(&release_split_claims).call_deferred(batch.claim_server, batch.unassigned_claims);
+			callable_mp_static(&RigidBody3DEventListenerHelpers::release_split_claims).call_deferred(batch.claim_server, batch.unassigned_claims);
 		}
 	}
 	if (pending) {
 		// A server can drop its listener during a call into the server itself.
 		const TypedArray<RID> remaining = pending->take_unassigned_claims();
 		if (!remaining.is_empty()) {
-			callable_mp_static(&release_split_claims).call_deferred(pending->server_id, remaining);
+			callable_mp_static(&RigidBody3DEventListenerHelpers::release_split_claims).call_deferred(pending->server_id, remaining);
 		}
 	}
 }

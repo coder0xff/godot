@@ -1141,7 +1141,7 @@ static void free_split_source(ObjectID p_id) {
 	memdelete(ObjectDB::get_instance<RigidBody3D>(p_id));
 }
 
-static void free_source_from_split_signal(const TypedArray<RigidBody3D> &p_pieces, ObjectID p_source) {
+static void queue_source_from_split_signal(const TypedArray<RigidBody3D> &p_pieces, ObjectID p_source) {
 	CHECK(p_pieces.size() == 2);
 	if (p_pieces.size() == 2) {
 		const RigidBody3D *source = Object::cast_to<RigidBody3D>(p_pieces[0].get_validated_object());
@@ -1149,10 +1149,12 @@ static void free_source_from_split_signal(const TypedArray<RigidBody3D> &p_piece
 		CHECK((source && source->get_instance_id() == p_source));
 		CHECK((piece && piece->is_inside_tree()));
 	}
-	free_split_source(p_source);
+	RigidBody3D *source = ObjectDB::get_instance<RigidBody3D>(p_source);
+	REQUIRE(source != nullptr);
+	source->queue_free();
 }
 
-TEST_CASE("[PhysicsServer3D][Body events] A split signal may free the original after its pieces are in the tree") {
+TEST_CASE("[PhysicsServer3D][Body events] A split signal may queue the original for deletion after its pieces are in the tree") {
 	ScriptedServer server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
 	server.set_script_instance(recorder);
@@ -1161,12 +1163,22 @@ TEST_CASE("[PhysicsServer3D][Body events] A split signal may free the original a
 	RigidBody3D *source = make_split_source(*parent);
 	const RID source_rid = source->get_rid();
 	const ObjectID source_id = source->get_instance_id();
-	CHECK(source->connect("split", callable_mp_static(&free_source_from_split_signal).bind(source_id)) == OK);
+	CHECK(source->connect("split", callable_mp_static(&queue_source_from_split_signal).bind(source_id)) == OK);
 	const RID piece = RID::from_uint64(1001);
 	finish_test_split(start_split(*recorder, source_rid, piece), source_rid, piece);
 
+	const RigidBody3D *queued_source = ObjectDB::get_instance<RigidBody3D>(source_id);
+	REQUIRE(queued_source != nullptr);
+	CHECK(queued_source->is_queued_for_deletion());
+	scene.tree->process(0.0);
+
 	CHECK(ObjectDB::get_instance(source_id) == nullptr);
-	CHECK(parent->get_child_count() == 1);
+	REQUIRE(parent->get_child_count() == 1);
+	const RigidBody3D *sibling = Object::cast_to<RigidBody3D>(parent->get_child(0));
+	REQUIRE(sibling != nullptr);
+	CHECK(sibling->get_rid() == piece);
+	CHECK_FALSE(recorder->listeners.has(source_rid));
+	CHECK(recorder->listeners.has(piece));
 	CHECK(recorder->outstanding.has(piece));
 	CHECK(recorder->released.is_empty());
 }
