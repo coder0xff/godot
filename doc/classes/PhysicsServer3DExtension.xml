@@ -512,6 +512,14 @@
 			<description>
 			</description>
 		</method>
+		<method name="_body_set_event_listener" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="listener" type="PhysicsBodyEventListener3D" />
+			<description>
+				Sets the event listener for the body. A null listener removes it. The default implementation returns [constant ERR_UNAVAILABLE].
+			</description>
+		</method>
 		<method name="_body_set_force_integration_callback" qualifiers="virtual required">
 			<return type="void" />
 			<param index="0" name="body" type="RID" />

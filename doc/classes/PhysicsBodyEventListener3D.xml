@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PhysicsBodyEventListener3D" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Receives events from a 3D physics body.
+	</brief_description>
+	<description>
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_crumbled" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="positions" type="PackedVector3Array" />
+			<param index="2" name="masses" type="PackedFloat32Array" />
+			<param index="3" name="emptied" type="bool" />
+			<description>
+			</description>
+		</method>
+		<method name="_split_piece" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="piece" type="RID" />
+			<param index="2" name="mass_share" type="float" />
+			<description>
+			</description>
+		</method>
+		<method name="crumbled">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="positions" type="PackedVector3Array" />
+			<param index="2" name="masses" type="PackedFloat32Array" />
+			<param index="3" name="emptied" type="bool" />
+			<description>
+			</description>
+		</method>
+		<method name="split_piece">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="piece" type="RID" />
+			<param index="2" name="mass_share" type="float" />
+			<description>
+			</description>
+		</method>
+	</methods>
+</class>

@@ -219,6 +219,8 @@ public:
 	FUNC2R(Error, body_set_material, RID, const Ref<Resource> &);
 	FUNC1RC(Ref<Resource>, body_get_material, RID);
 
+	FUNC2R(Error, body_set_event_listener, RID, const Ref<PhysicsBodyEventListener3D> &);
+
 	FUNC3(body_set_param, RID, PS3DE::BodyParameter, const Variant &);
 	FUNC2RC(Variant, body_get_param, RID, PS3DE::BodyParameter);
 

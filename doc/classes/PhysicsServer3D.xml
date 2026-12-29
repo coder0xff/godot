@@ -587,6 +587,14 @@
 				Continuous collision detection tries to predict where a moving body will collide, instead of moving it and correcting its movement if it collided.
 			</description>
 		</method>
+		<method name="body_set_event_listener">
+			<return type="int" enum="Error" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="listener" type="PhysicsBodyEventListener3D" />
+			<description>
+				Sets the event listener for the body. Pass [code]null[/code] to remove it. Returns [constant ERR_UNAVAILABLE] if the server does not support event listeners.
+			</description>
+		</method>
 		<method name="body_set_force_integration_callback">
 			<return type="void" />
 			<param index="0" name="body" type="RID" />

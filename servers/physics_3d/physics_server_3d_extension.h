@@ -342,6 +342,13 @@ public:
 		return result;
 	}
 
+	GDVIRTUAL2R(Error, _body_set_event_listener, RID, Ref<PhysicsBodyEventListener3D>)
+	virtual Error body_set_event_listener(RID p_body, const Ref<PhysicsBodyEventListener3D> &p_listener) override {
+		Error result = ERR_UNAVAILABLE;
+		GDVIRTUAL_CALL(_body_set_event_listener, p_body, p_listener, result);
+		return result;
+	}
+
 	EXBIND3(body_set_param, RID, PS3DE::BodyParameter, const Variant &)
 	EXBIND2RC(Variant, body_get_param, RID, PS3DE::BodyParameter)
 
