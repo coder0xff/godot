@@ -83,6 +83,12 @@ struct SplitFactoryResult {
 	bool declined = false;
 };
 
+struct CrumbleNotice {
+	PackedVector3Array positions;
+	PackedFloat32Array masses;
+	bool emptied = false;
+};
+
 void release_split_claims(ObjectID p_server_id, const TypedArray<RID> &p_rids) {
 	for (int i = 0; i < p_rids.size(); i++) {
 		PhysicsServer3D *server = ObjectDB::get_instance<PhysicsServer3D>(p_server_id);
@@ -135,6 +141,8 @@ class RigidBody3DEventListener : public PhysicsBodyEventListener3D {
 	ObjectID body_id;
 	ObjectID intended_parent_id;
 	std::unique_ptr<SplitNotices> pending;
+	uint32_t split_notifications = 0;
+	LocalVector<CrumbleNotice> pending_crumbles;
 
 	static Vector<OldSplitMesh> _collect_meshes(const RigidBody3D &p_body);
 	static Vector<OldSplitShape> _collect_shapes(const RigidBody3D &p_body);
@@ -144,11 +152,14 @@ class RigidBody3DEventListener : public PhysicsBodyEventListener3D {
 	static void _delete_orphan(ObjectID p_node_id);
 	static void _replace_child(ObjectID p_body_id, ObjectID p_old_id, ObjectID p_new_id);
 	static void _draw_meshes(ObjectID p_body_id);
-	static void _finish_additions(ObjectID p_body_id, ObjectID p_parent_id, const Array &p_deferred);
+	static void _finish_additions(const Ref<PhysicsBodyEventListener3D> &p_listener, ObjectID p_parent_id, const Array &p_deferred, const Array &p_pieces);
 	static void _add_shape(ObjectID p_piece_id, const OldSplitShape &p_old, SplitShapeNotice &r_shape);
 	static void _add_mesh(ObjectID p_piece_id, const OldSplitMesh &p_old, SplitMeshNotice &r_mesh, bool p_replace);
 
 	SplitPieceNotice *_find_pending_piece(RID p_piece);
+	void _publish_split(const Array &p_pieces);
+	void _publish_crumble(const CrumbleNotice &p_notice);
+	void _flush_crumbles();
 
 public:
 	void crumbled(RID p_body, const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied) override;
@@ -474,17 +485,48 @@ bool RigidBody3DEventListener::_check_factory_node(RigidBody3D *p_node, const Ha
 	return true;
 }
 
-void RigidBody3DEventListener::_finish_additions(ObjectID p_body_id, ObjectID p_parent_id, const Array &p_deferred) {
+void RigidBody3DEventListener::_publish_split(const Array &p_pieces) {
+	const Ref<PhysicsBodyEventListener3D> keep_alive(this);
+	RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
+	if (body && body->is_inside_tree() && !body->is_queued_for_deletion()) {
+		TypedArray<RigidBody3D> nodes;
+		nodes.push_back(body);
+		for (int i = 0; i < p_pieces.size(); i++) {
+			const ObjectID piece_id = p_pieces[i];
+			RigidBody3D *piece = ObjectDB::get_instance<RigidBody3D>(piece_id);
+			if (piece && piece->is_inside_tree() && !piece->is_queued_for_deletion()) {
+				nodes.push_back(piece);
+			}
+		}
+		body->emit_signal(SNAME("split"), nodes);
+	}
+	--split_notifications;
+	_flush_crumbles();
+}
+
+void RigidBody3DEventListener::_finish_additions(const Ref<PhysicsBodyEventListener3D> &p_listener, ObjectID p_parent_id, const Array &p_deferred, const Array &p_pieces) {
+	RigidBody3DEventListener *listener = Object::cast_to<RigidBody3DEventListener>(p_listener.ptr());
+	ERR_FAIL_NULL(listener);
 	for (int i = 0; i < p_deferred.size(); i++) {
-		const ObjectID node_id = p_deferred[i];
+		const Array insertion = p_deferred[i];
+		const ObjectID node_id = insertion[0];
 		RigidBody3D *node = ObjectDB::get_instance<RigidBody3D>(node_id);
 		Node *parent = ObjectDB::get_instance<Node>(p_parent_id);
-		const RigidBody3D *source = ObjectDB::get_instance<RigidBody3D>(p_body_id);
+		const RigidBody3D *source = ObjectDB::get_instance<RigidBody3D>(listener->body_id);
 		if (node && !node->get_parent() && !node->is_queued_for_deletion() && parent && source && !source->is_queued_for_deletion()) {
 			parent->add_child(node);
 		}
 		_delete_orphan(node_id);
 		_draw_meshes(node_id);
+	}
+	listener->_publish_split(p_pieces);
+	for (int i = 0; i < p_deferred.size(); i++) {
+		const Array insertion = p_deferred[i];
+		const Ref<PhysicsBodyEventListener3D> piece_listener = insertion[1];
+		RigidBody3DEventListener *piece = Object::cast_to<RigidBody3DEventListener>(piece_listener.ptr());
+		if (piece) {
+			piece->_flush_crumbles();
+		}
 	}
 }
 
@@ -495,6 +537,7 @@ void RigidBody3DEventListener::split_ended(RID p_body) {
 	if (!original || original->is_queued_for_deletion()) {
 		return;
 	}
+	++split_notifications;
 	const ObjectID original_id = body_id;
 	Node *parent = original->get_parent();
 	const ObjectID parent_id = parent ? parent->get_instance_id() : intended_parent_id;
@@ -533,6 +576,7 @@ void RigidBody3DEventListener::split_ended(RID p_body) {
 	}
 
 	Array deferred;
+	Array attached;
 	for (uint32_t i = 1; i < split->pieces.size(); i++) {
 		SplitPieceNotice &piece = split->pieces[i];
 		original = ObjectDB::get_instance<RigidBody3D>(original_id);
@@ -578,10 +622,11 @@ void RigidBody3DEventListener::split_ended(RID p_body) {
 		parent->add_child(node);
 		node = ObjectDB::get_instance<RigidBody3D>(node_id);
 		if (node && !node->get_parent()) {
-			deferred.push_back(node_id);
+			deferred.push_back(Array{ node_id, listener });
 		} else {
 			_draw_meshes(node_id);
 		}
+		attached.push_back(node_id);
 	}
 
 	for (const SplitFactoryResult &choice : factory) {
@@ -605,8 +650,10 @@ void RigidBody3DEventListener::split_ended(RID p_body) {
 		const OldSplitMesh old = mesh.from >= 0 && mesh.from < split->old_meshes.size() ? split->old_meshes[mesh.from] : OldSplitMesh();
 		_add_mesh(original_id, old, mesh, true);
 	}
-	if (!deferred.is_empty()) {
-		callable_mp_static(&RigidBody3DEventListener::_finish_additions).call_deferred(original_id, parent_id, deferred);
+	if (!deferred.is_empty() || split_notifications > 1) {
+		callable_mp_static(&RigidBody3DEventListener::_finish_additions).call_deferred(Ref<PhysicsBodyEventListener3D>(this), parent_id, deferred, attached);
+	} else {
+		_publish_split(attached);
 	}
 }
 
@@ -653,9 +700,44 @@ void RigidBody3DEventListener::mesh_changed(RID p_body, RID p_mesh, int p_index)
 }
 
 void RigidBody3DEventListener::crumbled(RID p_body, const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied) {
+	const RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
+	if (!body || body->get_rid() != p_body) {
+		return;
+	}
+	const CrumbleNotice notice = { p_positions, p_masses, p_emptied };
+	if (split_notifications > 0 || (intended_parent_id.is_valid() && !body->is_inside_tree())) {
+		pending_crumbles.push_back(notice);
+	} else {
+		_publish_crumble(notice);
+	}
+}
+
+void RigidBody3DEventListener::_publish_crumble(const CrumbleNotice &p_notice) {
+	const Ref<PhysicsBodyEventListener3D> keep_alive(this);
 	RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
-	if (body && body->get_rid() == p_body && p_emptied) {
+	if (!body) {
+		return;
+	}
+	GDVIRTUAL_CALL_PTR(body, _crumbled, p_notice.positions, p_notice.masses, p_notice.emptied);
+	body = ObjectDB::get_instance<RigidBody3D>(body_id);
+	if (!body) {
+		return;
+	}
+	body->emit_signal(SNAME("crumbled"), p_notice.positions, p_notice.masses, p_notice.emptied);
+	body = ObjectDB::get_instance<RigidBody3D>(body_id);
+	if (body && p_notice.emptied) {
 		body->queue_free();
+	}
+}
+
+void RigidBody3DEventListener::_flush_crumbles() {
+	const RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
+	if (!body || !body->is_inside_tree() || split_notifications > 0) {
+		return;
+	}
+	const LocalVector<CrumbleNotice> notices = std::move(pending_crumbles);
+	for (const CrumbleNotice &notice : notices) {
+		_publish_crumble(notice);
 	}
 }
 

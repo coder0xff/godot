@@ -55,6 +55,7 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "scene/resources/3d/box_shape_3d.h"
+#include "scene/resources/packed_scene.h"
 #include "scene/resources/physics_material.h"
 #include "scene/theme/theme_db.h"
 #include "servers/display/accessibility_server_dummy.h"
@@ -958,6 +959,36 @@ static void free_split_source(ObjectID p_id) {
 	memdelete(ObjectDB::get_instance<RigidBody3D>(p_id));
 }
 
+static void free_source_from_split_signal(const TypedArray<RigidBody3D> &p_pieces, ObjectID p_source) {
+	CHECK(p_pieces.size() == 2);
+	if (p_pieces.size() == 2) {
+		const RigidBody3D *source = Object::cast_to<RigidBody3D>(p_pieces[0].get_validated_object());
+		const RigidBody3D *piece = Object::cast_to<RigidBody3D>(p_pieces[1].get_validated_object());
+		CHECK(source && source->get_instance_id() == p_source);
+		CHECK(piece && piece->is_inside_tree());
+	}
+	free_split_source(p_source);
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] A split signal may free the original after its pieces are in the tree") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	const RID source_rid = source->get_rid();
+	const ObjectID source_id = source->get_instance_id();
+	CHECK(source->connect("split", callable_mp_static(&free_source_from_split_signal).bind(source_id)) == OK);
+	const RID piece = RID::from_uint64(1001);
+	finish_test_split(start_split(*recorder, source_rid, piece), source_rid, piece);
+
+	CHECK(ObjectDB::get_instance(source_id) == nullptr);
+	CHECK(parent->get_child_count() == 1);
+	CHECK(recorder->outstanding.has(piece));
+	CHECK(recorder->released.is_empty());
+}
+
 TEST_CASE("[PhysicsServer3D][Body events] A factory that frees the original leaves no claimed piece behind") {
 	PhysicsServer3DExtension server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
@@ -1194,6 +1225,87 @@ TEST_CASE("[PhysicsServer3D][Body events] The returned node's GDScript ready run
 		CHECK(moves == 1);
 	}
 }
+
+TEST_CASE("[PhysicsServer3D][Body events] GDScript rejects the wrong crumbled override signature") {
+	GDScriptLanguage::get_singleton()->init();
+	Ref<GDScript> script = memnew(GDScript);
+	script->set_source_code(R"(
+extends RigidBody3D
+
+func _crumbled(_positions: PackedVector3Array, _masses: PackedFloat64Array, _emptied: bool) -> void:
+	pass
+)");
+	ERR_PRINT_OFF;
+	const Error error = script->reload();
+	ERR_PRINT_ON;
+	CHECK(error == ERR_PARSE_ERROR);
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] Persistent scene connections hear split and crumbled") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	GDScriptLanguage::get_singleton()->init();
+	Ref<GDScript> script = memnew(GDScript);
+	script->set_source_code(R"(
+extends RigidBody3D
+
+var events: Array[String] = []
+var pieces_stand := false
+var received_crumbs := false
+
+func on_split(pieces: Array[RigidBody3D]) -> void:
+	events.append("split")
+	pieces_stand = pieces.size() == 2 and pieces[0] == self and pieces[1].is_inside_tree()
+
+func _crumbled(positions: PackedVector3Array, masses: PackedFloat32Array, emptied: bool) -> void:
+	events.append("override")
+	received_crumbs = positions == PackedVector3Array([Vector3(1, 2, 3)]) and masses == PackedFloat32Array([0.75]) and emptied
+
+func on_crumbled(positions: PackedVector3Array, masses: PackedFloat32Array, emptied: bool) -> void:
+	events.append("crumbled")
+	received_crumbs = received_crumbs and positions == PackedVector3Array([Vector3(1, 2, 3)]) and masses == PackedFloat32Array([0.75]) and emptied
+)");
+	const Error parse = script->reload();
+	REQUIRE(parse == OK);
+	if (parse != OK) {
+		return;
+	}
+	RigidBody3D *saved = memnew(RigidBody3D);
+	saved->set_script(script);
+	CHECK(saved->connect("split", Callable(saved, "on_split"), Object::CONNECT_PERSIST) == OK);
+	CHECK(saved->connect("crumbled", Callable(saved, "on_crumbled"), Object::CONNECT_PERSIST) == OK);
+	Ref<PackedScene> packed;
+	packed.instantiate();
+	const Error packed_result = packed->pack(saved);
+	memdelete(saved);
+	REQUIRE(packed_result == OK);
+	if (packed_result != OK) {
+		return;
+	}
+	Node *instance = packed->instantiate();
+	RigidBody3D *source = Object::cast_to<RigidBody3D>(instance);
+	if (!source) {
+		memdelete(instance);
+		FAIL("The stored scene did not instantiate its rigid body.");
+		return;
+	}
+	Node3D *parent = make_split_parent(scene);
+	parent->add_child(source);
+	const RID source_rid = source->get_rid();
+	const RID piece = RID::from_uint64(1001);
+	Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, source_rid, piece);
+	finish_test_split(listener, source_rid, piece);
+	listener->call("crumbled", source_rid, PackedVector3Array{ Vector3(1, 2, 3) }, PackedFloat32Array{ 0.75f }, true);
+
+	const TypedArray<String> expected = { "split", "override", "crumbled" };
+	const Array events = source->get("events");
+	CHECK(events == expected);
+	CHECK(bool(source->get("pieces_stand")));
+	CHECK(bool(source->get("received_crumbs")));
+	CHECK(source->is_queued_for_deletion());
+}
 #endif // MODULE_GDSCRIPT_ENABLED
 
 class SplitOnUnparent : public Node {
@@ -1212,6 +1324,15 @@ public:
 	RID piece;
 };
 
+class BodyEventOrderProbe : public Object {
+	GDSOFTCLASS(BodyEventOrderProbe, Object);
+
+public:
+	Vector<StringName> events;
+	void split(const TypedArray<RigidBody3D> &p_pieces) { events.push_back("split"); }
+	void crumbled(const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied) { events.push_back("crumbled"); }
+};
+
 TEST_CASE("[PhysicsServer3D][Body events] A busy parent defers only the sibling insertion") {
 	PhysicsServer3DExtension server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
@@ -1221,8 +1342,12 @@ TEST_CASE("[PhysicsServer3D][Body events] A busy parent defers only the sibling 
 	RigidBody3D *source = make_split_source(*parent);
 	const RID source_rid = source->get_rid();
 	const RID piece = RID::from_uint64(1001);
+	BodyEventOrderProbe probe;
+	CHECK(source->connect("split", callable_mp(&probe, &BodyEventOrderProbe::split)) == OK);
+	CHECK(source->connect("crumbled", callable_mp(&probe, &BodyEventOrderProbe::crumbled)) == OK);
+	const Ref<PhysicsBodyEventListener3D> source_listener = start_split(*recorder, source_rid, piece);
 	SplitOnUnparent *trigger = memnew(SplitOnUnparent);
-	trigger->listener = start_split(*recorder, source_rid, piece);
+	trigger->listener = source_listener;
 	trigger->source = source_rid;
 	trigger->piece = piece;
 	parent->add_child(trigger);
@@ -1234,6 +1359,8 @@ TEST_CASE("[PhysicsServer3D][Body events] A busy parent defers only the sibling 
 	CHECK(parent->get_child_count() == 1);
 	CHECK(recorder->outstanding.has(piece));
 	CHECK(recorder->listeners.has(piece));
+	source_listener->call("crumbled", source_rid, PackedVector3Array(), PackedFloat32Array(), false);
+	CHECK(probe.events.is_empty());
 	const RID mesh = RID::from_uint64(1031);
 	recorder->offered.insert(mesh);
 	if (const Ref<PhysicsBodyEventListener3D> *listener = recorder->listeners.getptr(piece)) {
@@ -1244,6 +1371,8 @@ TEST_CASE("[PhysicsServer3D][Body events] A busy parent defers only the sibling 
 	CHECK(recorder->outstanding.has(piece));
 	CHECK(recorder->outstanding.has(mesh));
 	CHECK(recorder->released.is_empty());
+	const Vector<StringName> order = { "split", "crumbled" };
+	CHECK(probe.events == order);
 }
 
 } // namespace TestPhysicsBodyEvents3D

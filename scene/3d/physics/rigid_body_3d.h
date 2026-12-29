@@ -255,6 +255,7 @@ public:
 private:
 	friend class RigidBody3DEventListener;
 	GDVIRTUAL1R(TypedArray<RigidBody3D>, _create_pieces, const TypedArray<RID> &)
+	GDVIRTUAL3(_crumbled, const PackedVector3Array &, const PackedFloat32Array &, bool)
 
 	static Ref<PhysicsBodyEventListener3D> _create_body_event_listener(ObjectID p_body);
 	struct WithoutBody {};

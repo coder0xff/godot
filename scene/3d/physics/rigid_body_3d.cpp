@@ -786,6 +786,7 @@ void RigidBody3D::_bind_methods() {
 
 	GDVIRTUAL_BIND(_integrate_forces, "state");
 	GDVIRTUAL_BIND(_create_pieces, "pieces");
+	GDVIRTUAL_BIND(_crumbled, "positions", "masses", "emptied");
 
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "mass", PROPERTY_HINT_RANGE, "0.001,1000,0.001,or_greater,exp,suffix:kg"), "set_mass", "get_mass");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "physics_material_override", PROPERTY_HINT_RESOURCE_TYPE, PhysicsMaterial::get_class_static()), "set_physics_material_override", "get_physics_material_override");
@@ -822,6 +823,10 @@ void RigidBody3D::_bind_methods() {
 	ADD_SIGNAL(MethodInfo("body_entered", PropertyInfo(Variant::OBJECT, "body", PROPERTY_HINT_RESOURCE_TYPE, Node::get_class_static())));
 	ADD_SIGNAL(MethodInfo("body_exited", PropertyInfo(Variant::OBJECT, "body", PROPERTY_HINT_RESOURCE_TYPE, Node::get_class_static())));
 	ADD_SIGNAL(MethodInfo("sleeping_state_changed"));
+	PropertyInfo split_pieces = GetTypeInfo<TypedArray<RigidBody3D>>::get_class_info();
+	split_pieces.name = "pieces";
+	ADD_SIGNAL(MethodInfo("split", split_pieces));
+	ADD_SIGNAL(MethodInfo("crumbled", PropertyInfo(Variant::PACKED_VECTOR3_ARRAY, "positions"), PropertyInfo(Variant::PACKED_FLOAT32_ARRAY, "masses"), PropertyInfo(Variant::BOOL, "emptied")));
 
 	BIND_ENUM_CONSTANT(FREEZE_MODE_STATIC);
 	BIND_ENUM_CONSTANT(FREEZE_MODE_KINEMATIC);
