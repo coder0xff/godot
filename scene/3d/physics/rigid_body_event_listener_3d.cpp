@@ -324,6 +324,10 @@ void RigidBody3DEventListener::split_shape(RID p_piece, int p_index, RID p_shape
 	SplitPieceNotice *piece = _find_pending_piece(p_piece);
 	ERR_FAIL_NULL(piece);
 	SplitShapeNotice shape = { p_index, p_from_shape, p_shape, false };
+	if (p_piece == pending->pieces[0].rid) {
+		piece->shapes.push_back(shape);
+		return;
+	}
 	const bool already_owned = p_from_shape >= 0 && p_from_shape < pending->old_shapes.size() && pending->old_shapes[p_from_shape].rid == p_shape;
 	if (!already_owned) {
 		shape.claimed = PhysicsServer3D::get_singleton()->shape_claim(p_shape) == OK;

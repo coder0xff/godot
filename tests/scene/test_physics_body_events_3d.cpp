@@ -826,6 +826,38 @@ static void check_no_shape_replay(const SplitServerScript &p_server) {
 	}
 }
 
+TEST_CASE("[PhysicsServer3D][Body events] A keeper retains an unfamiliar shape without claiming it") {
+	PhysicsServer3DExtension server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	RigidBody3D *source = make_split_source(*make_split_parent(scene));
+	CollisionShape3D *kept = memnew(CollisionShape3D);
+	Ref<BoxShape3D> authored;
+	authored.instantiate();
+	kept->set_shape(authored);
+	source->add_child(kept);
+
+	const RID body = source->get_rid();
+	const RID unfamiliar = RID::from_uint64(1001);
+	recorder->slots[body] = { unfamiliar };
+	recorder->offered.insert(unfamiliar);
+	recorder->calls.clear();
+
+	const Ref<PhysicsBodyEventListener3D> listener = recorder->listeners[body];
+	listener->call("split_piece", body, body, 1.0);
+	listener->call("split_shape", body, 0, unfamiliar, 0);
+	listener->call("split_ended", body);
+
+	CHECK(recorder->shape_claims.is_empty());
+	CHECK(recorder->released.is_empty());
+	CHECK(recorder->offered.has(unfamiliar));
+	CHECK(server.body_get_shape_count(body) == 1);
+	CHECK(server.body_get_shape(body, 0) == unfamiliar);
+	CHECK(source->shape_owner_get_owner(source->shape_find_owner(0)) == kept);
+	check_no_shape_replay(*recorder);
+}
+
 TEST_CASE("[PhysicsServer3D][Body events] A whole authored shape moves with its node and server slot") {
 	PhysicsServer3DExtension server;
 	SplitServerScript *recorder = memnew(SplitServerScript);
