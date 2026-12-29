@@ -55,6 +55,7 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "scene/resources/3d/box_shape_3d.h"
+#include "scene/resources/3d/world_3d.h"
 #include "scene/resources/packed_scene.h"
 #include "scene/resources/physics_material.h"
 #include "scene/theme/theme_db.h"
@@ -67,6 +68,9 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #ifdef MODULE_GDSCRIPT_ENABLED
 #include "modules/gdscript/gdscript.h"
 #endif
+#ifdef MODULE_GODOT_PHYSICS_3D_ENABLED
+#include "modules/godot_physics_3d/godot_physics_server_3d.h"
+#endif
 #ifndef NAVIGATION_2D_DISABLED
 #include "servers/navigation_2d/navigation_server_2d.h"
 #include "servers/navigation_2d/navigation_server_2d_manager.h"
@@ -78,6 +82,8 @@ TEST_FORCE_LINK(test_physics_body_events_3d)
 #ifndef PHYSICS_2D_DISABLED
 #include "servers/physics_2d/physics_server_2d_dummy.h"
 #endif
+
+#include <cstring>
 
 namespace TestPhysicsBodyEvents3D {
 
@@ -1374,6 +1380,127 @@ TEST_CASE("[PhysicsServer3D][Body events] A busy parent defers only the sibling 
 	const Vector<StringName> order = { "split", "crumbled" };
 	CHECK(probe.events == order);
 }
+
+#ifdef MODULE_GODOT_PHYSICS_3D_ENABLED
+class NativeSplitServer : public GodotPhysicsServer3D {
+public:
+	RID available_piece;
+	HashMap<RID, Ref<PhysicsBodyEventListener3D>> listeners;
+
+	NativeSplitServer() {
+		init();
+		set_active(true);
+	}
+	~NativeSplitServer() { finish(); }
+
+	Error body_claim(RID p_body) override {
+		if (p_body.is_null() || p_body != available_piece) {
+			return ERR_INVALID_PARAMETER;
+		}
+		available_piece = RID();
+		return OK;
+	}
+	Error body_set_event_listener(RID p_body, const Ref<PhysicsBodyEventListener3D> &p_listener) override {
+		listeners.insert(p_body, p_listener);
+		return OK;
+	}
+	void free_rid(RID p_rid) override {
+		listeners.erase(p_rid);
+		GodotPhysicsServer3D::free_rid(p_rid);
+	}
+};
+
+static bool same_vector_bits(const Vector3 &p_a, const Vector3 &p_b) {
+	for (int i = 0; i < 3; i++) {
+		if (std::memcmp(&p_a[i], &p_b[i], sizeof(real_t)) != 0) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static bool same_transform_bits(const Transform3D &p_a, const Transform3D &p_b) {
+	for (int i = 0; i < 3; i++) {
+		if (!same_vector_bits(p_a.basis[i], p_b.basis[i])) {
+			return false;
+		}
+	}
+	return same_vector_bits(p_a.origin, p_b.origin);
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] A scripted split preserves native motion for 300 ticks") {
+	NativeSplitServer server;
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	parent->set_transform(Transform3D(Basis(Vector3(0, 1, 0), 0.29), Vector3(-1.125, 0.25, 0.625)));
+	RigidBody3D *source = make_split_source(*parent);
+	const RID source_rid = source->get_rid();
+	const RID node_space = source->get_world_3d()->get_space();
+	const RID control_space = server.space_create();
+	server.space_set_active(control_space, true);
+	const PS3DE::AreaParameter params[] = { PS3DE::AREA_PARAM_GRAVITY, PS3DE::AREA_PARAM_GRAVITY_VECTOR, PS3DE::AREA_PARAM_LINEAR_DAMP, PS3DE::AREA_PARAM_ANGULAR_DAMP };
+	for (PS3DE::AreaParameter param : params) {
+		server.area_set_param(control_space, param, server.area_get_param(node_space, param));
+	}
+
+	const RID floor_shape = server.box_shape_create();
+	server.shape_set_data(floor_shape, Vector3(8, 0.5, 8));
+	const RID ball_shape = server.sphere_shape_create();
+	server.shape_set_data(ball_shape, 0.4);
+	const RID piece = server.body_create();
+	const RID control = server.body_create();
+	const RID node_floor = server.body_create();
+	const RID control_floor = server.body_create();
+	for (const RID floor : { node_floor, control_floor }) {
+		server.body_set_mode(floor, PS3DE::BODY_MODE_STATIC);
+		server.body_add_shape(floor, floor_shape);
+		server.body_set_state(floor, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(0, -0.5, 0)));
+		server.body_set_space(floor, floor == node_floor ? node_space : control_space);
+	}
+	const Transform3D start = Transform3D(Basis(Vector3(0, 1, 0), 0.14), Vector3(0.15, 3, 0.2));
+	for (const RID ball : { piece, control }) {
+		server.body_set_mode(ball, PS3DE::BODY_MODE_RIGID);
+		server.body_add_shape(ball, ball_shape);
+		server.body_set_state(ball, PS3DE::BODY_STATE_TRANSFORM, start);
+		server.body_set_state(ball, PS3DE::BODY_STATE_LINEAR_VELOCITY, Vector3(0.2, 0, -0.15));
+		server.body_set_state(ball, PS3DE::BODY_STATE_ANGULAR_VELOCITY, Vector3(0.1, 0.25, 0));
+		server.body_set_space(ball, ball == piece ? node_space : control_space);
+	}
+	server.available_piece = piece;
+	const Ref<PhysicsBodyEventListener3D> listener = server.listeners[source_rid];
+	listener->call("split_piece", source_rid, source_rid, 0.6);
+	finish_test_split(listener, source_rid, piece);
+	scene.tree->flush_transform_notifications();
+	CHECK(parent->get_child_count() == 2);
+	CHECK(server.available_piece.is_null());
+
+	for (int tick = 0; tick < 300; tick++) {
+		INFO(tick + 1);
+		server.step(real_t(1.0 / 60.0));
+		server.sync();
+		server.flush_queries();
+		scene.tree->flush_transform_notifications();
+		server.end_sync();
+		CHECK(same_transform_bits(server.body_get_state(piece, PS3DE::BODY_STATE_TRANSFORM), server.body_get_state(control, PS3DE::BODY_STATE_TRANSFORM)));
+		CHECK(same_vector_bits(server.body_get_state(piece, PS3DE::BODY_STATE_LINEAR_VELOCITY), server.body_get_state(control, PS3DE::BODY_STATE_LINEAR_VELOCITY)));
+		CHECK(same_vector_bits(server.body_get_state(piece, PS3DE::BODY_STATE_ANGULAR_VELOCITY), server.body_get_state(control, PS3DE::BODY_STATE_ANGULAR_VELOCITY)));
+	}
+	const Transform3D end = server.body_get_state(control, PS3DE::BODY_STATE_TRANSFORM);
+	CHECK(end.origin.y < 0.6);
+	CHECK(end.origin.y > 0.3);
+
+	memdelete(parent);
+	if (server.available_piece.is_valid()) {
+		server.free_rid(piece);
+	}
+	server.free_rid(control);
+	server.free_rid(node_floor);
+	server.free_rid(control_floor);
+	server.free_rid(ball_shape);
+	server.free_rid(floor_shape);
+	server.free_rid(control_space);
+}
+#endif // MODULE_GODOT_PHYSICS_3D_ENABLED
 
 } // namespace TestPhysicsBodyEvents3D
 

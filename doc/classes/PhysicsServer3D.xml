@@ -342,6 +342,13 @@
 				Assigns the body to a descendant of [Object], so it can exist in the node tree.
 			</description>
 		</method>
+		<method name="body_claim">
+			<return type="int" enum="Error" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Claims a temporary body RID reported by an event. The caller then owns the RID and releases it with [method free_rid]. Returns [constant ERR_UNAVAILABLE] if the server does not support body claims.
+			</description>
+		</method>
 		<method name="body_clear_shapes">
 			<return type="void" />
 			<param index="0" name="body" type="RID" />
@@ -592,7 +599,7 @@
 			<param index="0" name="body" type="RID" />
 			<param index="1" name="listener" type="PhysicsBodyEventListener3D" />
 			<description>
-				Sets the event listener for the body. Pass [code]null[/code] to remove it. Returns [constant ERR_UNAVAILABLE] if the server does not support event listeners.
+				Sets the event listener for the body. Pass [code]null[/code] to remove it. Registering a custom listener replaces the [RigidBody3D] node's listener. The node then stops creating pieces from split events. Returns [constant ERR_UNAVAILABLE] if the server does not support event listeners.
 			</description>
 		</method>
 		<method name="body_set_force_integration_callback">
@@ -987,6 +994,28 @@
 				[b]Note:[/b] Only supported when using GodotPhysics3D. This method has no effect when using Jolt Physics, as it does not support joint solver priority.
 			</description>
 		</method>
+		<method name="mesh_claim">
+			<return type="int" enum="Error" />
+			<param index="0" name="mesh" type="RID" />
+			<description>
+				Claims a temporary mesh RID reported by an event. The caller then owns the RID and releases it with [method free_rid]. Returns [constant ERR_UNAVAILABLE] if the server does not support mesh claims.
+			</description>
+		</method>
+		<method name="mesh_get_surface_sources" qualifiers="const">
+			<return type="PackedStringArray" />
+			<param index="0" name="mesh" type="RID" />
+			<description>
+				Returns the source names of a computed physics mesh's surfaces, in surface order. Returns an empty array if the server does not provide them.
+			</description>
+		</method>
+		<method name="mesh_set_instance">
+			<return type="int" enum="Error" />
+			<param index="0" name="mesh" type="RID" />
+			<param index="1" name="instance" type="RID" />
+			<description>
+				Assigns a computed physics mesh to a RenderingServer instance. Pass an invalid instance RID to clear the binding. Returns [constant ERR_UNAVAILABLE] if the server does not support computed meshes.
+			</description>
+		</method>
 		<method name="pin_joint_get_local_a" qualifiers="const">
 			<return type="Vector3" />
 			<param index="0" name="joint" type="RID" />
@@ -1045,6 +1074,13 @@
 			<param index="0" name="active" type="bool" />
 			<description>
 				Activates or deactivates the 3D physics engine.
+			</description>
+		</method>
+		<method name="shape_claim">
+			<return type="int" enum="Error" />
+			<param index="0" name="shape" type="RID" />
+			<description>
+				Claims a temporary shape RID reported by an event. The caller then owns the RID and releases it with [method free_rid]. Returns [constant ERR_UNAVAILABLE] if the server does not support shape claims.
 			</description>
 		</method>
 		<method name="shape_get_data" qualifiers="const">

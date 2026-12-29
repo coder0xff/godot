@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ComputedCollisionShape3D" inherits="Node3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Stands for an existing shape of a physics body.
+	</brief_description>
+	<description>
+		Created by a [RigidBody3D] when the physics server reports a computed shape. The node owns any newly claimed physics RID it represents.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="authored_shape" type="Shape3D" setter="" getter="get_authored_shape">
+			The original resource, if the represented shape came from one.
+		</member>
+	</members>
+</class>

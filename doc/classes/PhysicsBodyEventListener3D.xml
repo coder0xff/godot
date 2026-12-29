@@ -17,12 +17,55 @@
 			<description>
 			</description>
 		</method>
+		<method name="_mesh_changed" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="mesh" type="RID" />
+			<param index="2" name="index" type="int" />
+			<description>
+				Called when a computed mesh replaces an authored mesh outside a split. [param index] is its index on the body. Use [method PhysicsServer3D.mesh_claim] to keep it.
+			</description>
+		</method>
+		<method name="_shape_changed" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="index" type="int" />
+			<description>
+				Called when a shape loses elements for the first time. [param index] is its index on the body.
+			</description>
+		</method>
+		<method name="_split_ended" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Called after all pieces and their shapes and meshes have been reported.
+			</description>
+		</method>
+		<method name="_split_mesh" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="piece" type="RID" />
+			<param index="1" name="mesh" type="RID" />
+			<param index="2" name="from_mesh" type="int" />
+			<description>
+				Reports a new computed physics mesh of [param piece]. [param from_mesh] identifies its original mesh or is [code]-1[/code] if it has none.
+			</description>
+		</method>
 		<method name="_split_piece" qualifiers="virtual">
 			<return type="void" />
 			<param index="0" name="body" type="RID" />
 			<param index="1" name="piece" type="RID" />
 			<param index="2" name="mass_share" type="float" />
 			<description>
+			</description>
+		</method>
+		<method name="_split_shape" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="piece" type="RID" />
+			<param index="1" name="index" type="int" />
+			<param index="2" name="shape" type="RID" />
+			<param index="3" name="from_shape" type="int" />
+			<description>
+				Reports a shape with cells on [param piece]. [param index] is its server index on the piece. Calls are in increasing index order. [param from_shape] is the old index or [code]-1[/code]. Claim a new engine-made shape with [method PhysicsServer3D.shape_claim].
 			</description>
 		</method>
 		<method name="crumbled">
@@ -34,12 +77,55 @@
 			<description>
 			</description>
 		</method>
+		<method name="mesh_changed">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="mesh" type="RID" />
+			<param index="2" name="index" type="int" />
+			<description>
+				Calls [method _mesh_changed].
+			</description>
+		</method>
+		<method name="shape_changed">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<param index="1" name="index" type="int" />
+			<description>
+				Calls [method _shape_changed].
+			</description>
+		</method>
+		<method name="split_ended">
+			<return type="void" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Calls [method _split_ended].
+			</description>
+		</method>
+		<method name="split_mesh">
+			<return type="void" />
+			<param index="0" name="piece" type="RID" />
+			<param index="1" name="mesh" type="RID" />
+			<param index="2" name="from_mesh" type="int" />
+			<description>
+				Calls [method _split_mesh].
+			</description>
+		</method>
 		<method name="split_piece">
 			<return type="void" />
 			<param index="0" name="body" type="RID" />
 			<param index="1" name="piece" type="RID" />
 			<param index="2" name="mass_share" type="float" />
 			<description>
+			</description>
+		</method>
+		<method name="split_shape">
+			<return type="void" />
+			<param index="0" name="piece" type="RID" />
+			<param index="1" name="index" type="int" />
+			<param index="2" name="shape" type="RID" />
+			<param index="3" name="from_shape" type="int" />
+			<description>
+				Calls [method _split_shape].
 			</description>
 		</method>
 	</methods>

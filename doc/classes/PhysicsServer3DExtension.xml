@@ -278,6 +278,13 @@
 			<description>
 			</description>
 		</method>
+		<method name="_body_claim" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="body" type="RID" />
+			<description>
+				Optional implementation of [method PhysicsServer3D.body_claim].
+			</description>
+		</method>
 		<method name="_body_clear_shapes" qualifiers="virtual required">
 			<return type="void" />
 			<param index="0" name="body" type="RID" />
@@ -908,6 +915,28 @@
 			<description>
 			</description>
 		</method>
+		<method name="_mesh_claim" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="mesh" type="RID" />
+			<description>
+				Optional implementation of [method PhysicsServer3D.mesh_claim].
+			</description>
+		</method>
+		<method name="_mesh_get_surface_sources" qualifiers="virtual const">
+			<return type="PackedStringArray" />
+			<param index="0" name="mesh" type="RID" />
+			<description>
+				Optional implementation of [method PhysicsServer3D.mesh_get_surface_sources].
+			</description>
+		</method>
+		<method name="_mesh_set_instance" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="mesh" type="RID" />
+			<param index="1" name="instance" type="RID" />
+			<description>
+				Optional implementation of [method PhysicsServer3D.mesh_set_instance].
+			</description>
+		</method>
 		<method name="_pin_joint_get_local_a" qualifiers="virtual required const">
 			<return type="Vector3" />
 			<param index="0" name="joint" type="RID" />
@@ -958,6 +987,13 @@
 			<return type="void" />
 			<param index="0" name="active" type="bool" />
 			<description>
+			</description>
+		</method>
+		<method name="_shape_claim" qualifiers="virtual">
+			<return type="int" enum="Error" />
+			<param index="0" name="shape" type="RID" />
+			<description>
+				Optional implementation of [method PhysicsServer3D.shape_claim].
 			</description>
 		</method>
 		<method name="_shape_get_custom_solver_bias" qualifiers="virtual required const">

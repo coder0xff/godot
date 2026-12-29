@@ -18,6 +18,22 @@
 		<link title="3D Physics Tests Demo">https://godotengine.org/asset-library/asset/2747</link>
 	</tutorials>
 	<methods>
+		<method name="_create_pieces" qualifiers="virtual">
+			<return type="RigidBody3D[]" />
+			<param index="0" name="pieces" type="RID[]" />
+			<description>
+				Called with the claimed solid pieces other than this body. Return one unattached [RigidBody3D] for each RID in the same order, or [code]null[/code] to discard a piece. A returned node must have no parent or collision shape children. A node can appear only once and cannot already represent a claimed piece. Adoption replaces each returned node's original server body and its authored physics values. Use [signal split] to set properties or exchange the generated children after adoption.
+			</description>
+		</method>
+		<method name="_crumbled" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="positions" type="PackedVector3Array" />
+			<param index="1" name="masses" type="PackedFloat32Array" />
+			<param index="2" name="emptied" type="bool" />
+			<description>
+				Called before [signal crumbled]. Each position in world space has a matching mass in kilograms. If [param emptied] is [code]true[/code], the body leaves its space and the node is queued for deletion after the notification.
+			</description>
+		</method>
 		<method name="_integrate_forces" qualifiers="virtual">
 			<return type="void" />
 			<param index="0" name="state" type="PhysicsDirectBodyState3D" />
@@ -296,10 +312,24 @@
 				[param local_shape_index] the index of the [Shape3D] of this RigidBody3D used by the [PhysicsServer3D]. Get the [CollisionShape3D] node with [code]self.shape_owner_get_owner(self.shape_find_owner(local_shape_index))[/code].
 			</description>
 		</signal>
+		<signal name="crumbled">
+			<param index="0" name="positions" type="PackedVector3Array" />
+			<param index="1" name="masses" type="PackedFloat32Array" />
+			<param index="2" name="emptied" type="bool" />
+			<description>
+				Emitted after [method _crumbled]. Each position has a corresponding mass in kilograms.
+			</description>
+		</signal>
 		<signal name="sleeping_state_changed">
 			<description>
 				Emitted when the physics engine changes the body's sleeping state.
 				[b]Note:[/b] Changing the value [member sleeping] will not trigger this signal. It is only emitted if the sleeping state is changed by the physics engine or [code]emit_signal("sleeping_state_changed")[/code] is used.
+			</description>
+		</signal>
+		<signal name="split">
+			<param index="0" name="pieces" type="RigidBody3D[]" />
+			<description>
+				Emitted once the retained piece nodes are in the tree. This body comes first, followed by the siblings that were kept.
 			</description>
 		</signal>
 	</signals>

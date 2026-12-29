@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ComputedMesh3D" inherits="GeometryInstance3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Draws a mesh held by the physics server.
+	</brief_description>
+	<description>
+		Created by a [RigidBody3D] when the physics server reports a computed mesh. The node owns any newly claimed physics RID it represents.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="authored_mesh" type="Mesh" setter="" getter="get_authored_mesh">
+			The original resource, if the represented mesh came from one.
+		</member>
+	</members>
+</class>
