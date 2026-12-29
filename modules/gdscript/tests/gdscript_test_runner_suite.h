@@ -39,6 +39,10 @@
 #include "tests/test_macros.h"
 #include "tests/test_utils.h"
 
+#ifndef PHYSICS_3D_DISABLED
+#include "servers/physics_3d/physics_body_event_listener_3d.h"
+#endif
+
 #ifdef TOOLS_ENABLED
 #include "core/os/os.h"
 #endif
@@ -91,6 +95,42 @@ func _init():
 	ref_counted->set_script(gdscript);
 	CHECK_MESSAGE(int(ref_counted->get_meta("result")) == 42, "The script should assign object metadata successfully.");
 }
+
+#ifndef PHYSICS_3D_DISABLED
+TEST_CASE("[Modules][GDScript] A bound body event reaches the script listener") {
+	GDScriptLanguage::get_singleton()->init();
+	Ref<GDScript> gdscript = memnew(GDScript);
+	gdscript->set_source_code(R"(
+extends PhysicsBodyEventListener3D
+
+func _crumbled(body: RID, positions: PackedVector3Array, masses: PackedFloat32Array, emptied: bool) -> void:
+	set_meta("received_body", body.get_id() == 305419896)
+	set_meta("received_positions", positions == PackedVector3Array([Vector3(1.25, -2.5, 3.75), Vector3(-4, 5, 6)]))
+	set_meta("received_masses", masses == PackedFloat32Array([0.75, 2.5]))
+	set_meta("received_emptied", emptied)
+
+func _split_piece(_body: RID, _piece: RID, _mass_share: float) -> void:
+	pass
+)");
+	const Error error = gdscript->reload();
+	REQUIRE(error == OK);
+	if (error != OK) {
+		return;
+	}
+
+	Ref<PhysicsBodyEventListener3D> listener = memnew(PhysicsBodyEventListener3D);
+	listener->set_script(gdscript);
+	const RID body = RID::from_uint64(305419896);
+	const PackedVector3Array positions = { Vector3(1.25, -2.5, 3.75), Vector3(-4, 5, 6) };
+	const PackedFloat32Array masses = { 0.75f, 2.5f };
+	listener->call("crumbled", body, positions, masses, true);
+
+	CHECK(bool(listener->get_meta("received_body", false)));
+	CHECK(bool(listener->get_meta("received_positions", false)));
+	CHECK(bool(listener->get_meta("received_masses", false)));
+	CHECK(bool(listener->get_meta("received_emptied", false)));
+}
+#endif // PHYSICS_3D_DISABLED
 
 TEST_CASE("[Modules][GDScript] Loading keeps ResourceCache and GDScriptCache in sync") {
 	GDScriptLanguage::get_singleton()->init();
