@@ -55,7 +55,12 @@ TEST_FORCE_LINK(test_voxelization_parameters_3d)
 namespace TestVoxelizationParameters3D {
 
 #ifndef DISABLE_DEPRECATED
+// The legacy add binding hashes the default Transform3D at the build's real_t precision.
+#ifdef REAL_T_IS_DOUBLE
+static constexpr uint32_t OLD_ADD_SHAPE_HASH = 183938777;
+#else
 static constexpr uint32_t OLD_ADD_SHAPE_HASH = 3711419014;
+#endif
 static constexpr uint32_t OLD_SET_SHAPE_HASH = 2310537182;
 #endif
 
@@ -211,6 +216,9 @@ template <typename... Args>
 static void call_legacy_shape_method(PhysicsServer3D &p_server, const char *p_name, uint32_t p_hash, const Args &...p_args) {
 	const MethodBind *method = ClassDB::get_method_with_compatibility("PhysicsServer3D", p_name, p_hash);
 	REQUIRE(method != nullptr);
+	if (method == nullptr) {
+		return;
+	}
 	const Variant values[] = { p_args... };
 	const Variant *arguments[sizeof...(p_args)];
 	for (unsigned int i = 0; i < sizeof...(p_args); i++) {
@@ -238,10 +246,12 @@ TEST_CASE("[PhysicsServer3D][Voxelization] Legacy hashes, optional virtuals and 
 	call_legacy_shape_method(*server, "body_add_shape", OLD_ADD_SHAPE_HASH, body, shape);
 	call_legacy_shape_method(*server, "body_set_shape", OLD_SET_SHAPE_HASH, body, 0, shape);
 	REQUIRE(recorder->calls.size() == 2);
-	CHECK(recorder->calls[0].method == "_body_add_shape");
-	CHECK(recorder->calls[0].transform == Transform3D());
-	CHECK_FALSE(recorder->calls[0].disabled);
-	CHECK(recorder->calls[1].method == "_body_set_shape");
+	if (recorder->calls.size() == 2) {
+		CHECK(recorder->calls[0].method == "_body_add_shape");
+		CHECK(recorder->calls[0].transform == Transform3D());
+		CHECK_FALSE(recorder->calls[0].disabled);
+		CHECK(recorder->calls[1].method == "_body_set_shape");
+	}
 	recorder->calls.clear();
 #endif
 
