@@ -116,6 +116,8 @@ void PhysicsMaterial::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_damping"), &PhysicsMaterial::get_damping);
 	ClassDB::bind_method(D_METHOD("set_hardening_modulus", "hardening_modulus"), &PhysicsMaterial::set_hardening_modulus);
 	ClassDB::bind_method(D_METHOD("get_hardening_modulus"), &PhysicsMaterial::get_hardening_modulus);
+	ClassDB::bind_method(D_METHOD("set_hardening_limit", "hardening_limit"), &PhysicsMaterial::set_hardening_limit);
+	ClassDB::bind_method(D_METHOD("get_hardening_limit"), &PhysicsMaterial::get_hardening_limit);
 	ClassDB::bind_method(D_METHOD("set_ultimate_strength_in_tension", "ultimate_strength_in_tension"), &PhysicsMaterial::set_ultimate_strength_in_tension);
 	ClassDB::bind_method(D_METHOD("get_ultimate_strength_in_tension"), &PhysicsMaterial::get_ultimate_strength_in_tension);
 	ClassDB::bind_method(D_METHOD("set_ultimate_strength_in_compression", "ultimate_strength_in_compression"), &PhysicsMaterial::set_ultimate_strength_in_compression);
@@ -144,6 +146,7 @@ void PhysicsMaterial::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "volume_stiffness_factor", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_CHECKABLE), "_set_volume_stiffness_factor", "_get_volume_stiffness_factor");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "damping", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_damping", "get_damping");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "hardening_modulus", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_hardening_modulus", "get_hardening_modulus");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "hardening_limit", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_hardening_limit", "get_hardening_limit");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "ultimate_strength_in_tension", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_ultimate_strength_in_tension", "get_ultimate_strength_in_tension");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "ultimate_strength_in_compression", PROPERTY_HINT_RESOURCE_TYPE, "Curve"), "set_ultimate_strength_in_compression", "get_ultimate_strength_in_compression");
 	// Persist the explicit flags even when a set value is equal to its dormant zero/false/null.
@@ -489,6 +492,10 @@ void PhysicsMaterial::set_damping(const Ref<Curve> &p_curve) {
 
 void PhysicsMaterial::set_hardening_modulus(const Ref<Curve> &p_curve) {
 	_set_curve<&PhysicsMaterial::hardening_modulus>(p_curve);
+}
+
+void PhysicsMaterial::set_hardening_limit(const Ref<Curve> &p_curve) {
+	_set_curve<&PhysicsMaterial::hardening_limit>(p_curve);
 }
 
 void PhysicsMaterial::set_ultimate_strength_in_tension(const Ref<Curve> &p_curve) {

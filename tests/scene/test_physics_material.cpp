@@ -276,6 +276,7 @@ TEST_CASE("[Physics_material] Mechanical curves and an explicit zero factor roun
 		{ &PhysicsMaterial::set_stiffness, &PhysicsMaterial::get_stiffness },
 		{ &PhysicsMaterial::set_damping, &PhysicsMaterial::get_damping },
 		{ &PhysicsMaterial::set_hardening_modulus, &PhysicsMaterial::get_hardening_modulus },
+		{ &PhysicsMaterial::set_hardening_limit, &PhysicsMaterial::get_hardening_limit },
 		{ &PhysicsMaterial::set_ultimate_strength_in_tension, &PhysicsMaterial::get_ultimate_strength_in_tension },
 		{ &PhysicsMaterial::set_ultimate_strength_in_compression, &PhysicsMaterial::get_ultimate_strength_in_compression },
 	};
@@ -338,13 +339,13 @@ TEST_CASE("[Physics_material] A shared curve reports one change per connected sl
 	material.instantiate();
 	Ref<Curve> curve;
 	curve.instantiate();
-	material->set_stiffness(curve);
+	material->set_hardening_limit(curve);
 	material->set_yield_stress(curve);
 	const int64_t before = material->get_material_revision();
 	curve->add_point(Vector2(0, 1));
 	CHECK(material->get_material_revision() == before + 2);
 
-	material->set_stiffness(Ref<Curve>());
+	material->set_hardening_limit(Ref<Curve>());
 	const int64_t one_slot = material->get_material_revision();
 	curve->set_point_value(0, 0.5);
 	CHECK(material->get_material_revision() == one_slot + 1);
@@ -365,7 +366,7 @@ TEST_CASE("[Physics_material] Editing a constant curve is undoable as a resource
 	CHECK(original->get_min_domain() == 0.0);
 	CHECK(original->get_max_domain() == 3000.0);
 	CHECK(original->get_max_value() >= 4e9);
-	material->set_stiffness(original);
+	material->set_hardening_limit(original);
 
 	const Ref<Curve> replacement = MaterialCurveEditor::with_constant(original, "5e9");
 	CHECK(replacement != original);
@@ -379,13 +380,13 @@ TEST_CASE("[Physics_material] Editing a constant curve is undoable as a resource
 	CHECK(negative->sample(800.0) == -0.75);
 
 	UndoRedo history;
-	history.create_action("Set constant stiffness");
-	history.add_do_property(material.ptr(), "stiffness", replacement);
-	history.add_undo_property(material.ptr(), "stiffness", original);
+	history.create_action("Set constant hardening limit");
+	history.add_do_property(material.ptr(), "hardening_limit", replacement);
+	history.add_undo_property(material.ptr(), "hardening_limit", original);
 	history.commit_action();
-	CHECK(material->get_stiffness() == replacement);
+	CHECK(material->get_hardening_limit() == replacement);
 	CHECK(history.undo());
-	CHECK(material->get_stiffness() == original);
+	CHECK(material->get_hardening_limit() == original);
 }
 #endif // TOOLS_ENABLED
 

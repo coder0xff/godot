@@ -59,6 +59,7 @@ class PhysicsMaterial : public Resource {
 	Ref<Curve> stiffness;
 	Ref<Curve> damping;
 	Ref<Curve> hardening_modulus;
+	Ref<Curve> hardening_limit;
 	Ref<Curve> ultimate_strength_in_tension;
 	Ref<Curve> ultimate_strength_in_compression;
 	double volume_stiffness_factor = 0.0;
@@ -173,6 +174,9 @@ public:
 
 	void set_hardening_modulus(const Ref<Curve> &p_curve);
 	Ref<Curve> get_hardening_modulus() const { return hardening_modulus; }
+
+	void set_hardening_limit(const Ref<Curve> &p_curve);
+	Ref<Curve> get_hardening_limit() const { return hardening_limit; }
 
 	void set_ultimate_strength_in_tension(const Ref<Curve> &p_curve);
 	Ref<Curve> get_ultimate_strength_in_tension() const { return ultimate_strength_in_tension; }

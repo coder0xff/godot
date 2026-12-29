@@ -285,8 +285,11 @@
 		<member name="friction" type="float" setter="set_friction" getter="get_friction" default="1.0">
 			The body's friction. Values range from [code]0[/code] (frictionless) to [code]1[/code] (maximum friction).
 		</member>
+		<member name="hardening_limit" type="Curve" setter="set_hardening_limit" getter="get_hardening_limit">
+			The stress in pascals that hardening approaches and never reaches, as a function of temperature in kelvins. Where it is not above [member yield_stress], the matter does not harden. Where it is not above an ultimate strength, matter that yields that way never comes to that strength. A [code]null[/code] value leaves the property unset.
+		</member>
 		<member name="hardening_modulus" type="Curve" setter="set_hardening_modulus" getter="get_hardening_modulus">
-			Hardening modulus in pascals as a function of temperature in kelvins. A [code]null[/code] value leaves the property unset.
+			How much the yield stress rises, at first, for each unit of strain that the matter has yielded, in pascals as a function of temperature in kelvins. [member hardening_limit] bounds the rise. A [code]null[/code] value leaves the property unset.
 		</member>
 		<member name="latent_heat" type="Variant" setter="_set_latent_heat" getter="_get_latent_heat" default="0.0">
 			Latent heat. Zero gives a zero-width enthalpy plateau. Unit: J/kg. Unset initially; use [method has_latent_heat] and [method clear_latent_heat].
