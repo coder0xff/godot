@@ -787,6 +787,12 @@ void RigidBody3D::_bind_methods() {
 	GDVIRTUAL_BIND(_integrate_forces, "state");
 	GDVIRTUAL_BIND(_create_pieces, "pieces");
 	GDVIRTUAL_BIND(_crumbled, "positions", "masses", "emptied");
+	GDVIRTUAL_BIND(_mesh_changed, "mesh", "index");
+	GDVIRTUAL_BIND(_shape_changed, "index");
+	GDVIRTUAL_BIND(_split_ended);
+	GDVIRTUAL_BIND(_split_mesh, "piece", "mesh", "from_mesh");
+	GDVIRTUAL_BIND(_split_piece, "piece", "mass_share");
+	GDVIRTUAL_BIND(_split_shape, "piece", "index", "shape", "from_shape");
 
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "mass", PROPERTY_HINT_RANGE, "0.001,1000,0.001,or_greater,exp,suffix:kg"), "set_mass", "get_mass");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "physics_material_override", PROPERTY_HINT_RESOURCE_TYPE, PhysicsMaterial::get_class_static()), "set_physics_material_override", "get_physics_material_override");
@@ -875,8 +881,12 @@ Error RigidBody3D::adopt_claimed_body(RID p_body, const RigidBody3D &p_original,
 	lock_rotation = mode == PS3DE::BODY_MODE_RIGID_LINEAR;
 	locked_axis = 0;
 	const PS3DE::BodyAxis axes[] = {
-		PS3DE::BODY_AXIS_LINEAR_X, PS3DE::BODY_AXIS_LINEAR_Y, PS3DE::BODY_AXIS_LINEAR_Z,
-		PS3DE::BODY_AXIS_ANGULAR_X, PS3DE::BODY_AXIS_ANGULAR_Y, PS3DE::BODY_AXIS_ANGULAR_Z,
+		PS3DE::BODY_AXIS_LINEAR_X,
+		PS3DE::BODY_AXIS_LINEAR_Y,
+		PS3DE::BODY_AXIS_LINEAR_Z,
+		PS3DE::BODY_AXIS_ANGULAR_X,
+		PS3DE::BODY_AXIS_ANGULAR_Y,
+		PS3DE::BODY_AXIS_ANGULAR_Z,
 	};
 	for (PS3DE::BodyAxis axis : axes) {
 		if (server->body_is_axis_locked(p_body, axis)) {

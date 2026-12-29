@@ -10,6 +10,7 @@
 		If you need to directly affect the body, prefer [method _integrate_forces] as it allows you to directly access the physics state.
 		If you need to override the default physics behavior, you can write a custom force integration function. See [member custom_integrator].
 		[b]Note:[/b] Changing the 3D transform or [member linear_velocity] of a [RigidBody3D] very often may lead to some unpredictable behaviors. This also happens when a [RigidBody3D] is the descendant of a constantly moving node, like another [RigidBody3D], as that will cause its global transform to be set whenever its ancestor moves.
+		When the physics server supports body events, this node applies the changes before invoking its script's event callbacks. A custom listener installed with [method PhysicsServer3D.body_set_event_listener] replaces the node's listener and its automatic work. These events are delivered before the body state callback, so the node's transform and velocities may still reflect the previous physics step. Use [method PhysicsServer3D.body_get_state] to read the current server state.
 	</description>
 	<tutorials>
 		<link title="Physics introduction">$DOCS_URL/tutorials/physics/physics_introduction.html</link>
@@ -39,6 +40,54 @@
 			<param index="0" name="state" type="PhysicsDirectBodyState3D" />
 			<description>
 				Called during physics processing, allowing you to read and safely modify the simulation state for the object. By default, it is called before the standard force integration, but the [member custom_integrator] property allows you to disable the standard force integration and do fully custom force integration for a body.
+			</description>
+		</method>
+		<method name="_mesh_changed" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="mesh" type="RID" />
+			<param index="1" name="index" type="int" />
+			<description>
+				Called after the node handles a mesh replacement outside a split. [param mesh] is the computed physics mesh RID, and [param index] identifies the mesh on the body.
+			</description>
+		</method>
+		<method name="_shape_changed" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Called after the node handles a computed shape change outside a split. [param index] is the shape's server index.
+			</description>
+		</method>
+		<method name="_split_ended" qualifiers="virtual">
+			<return type="void" />
+			<description>
+				Called after the script has received all piece, shape, and mesh callbacks for this split, immediately before [signal split].
+			</description>
+		</method>
+		<method name="_split_mesh" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="piece" type="RID" />
+			<param index="1" name="mesh" type="RID" />
+			<param index="2" name="from_mesh" type="int" />
+			<description>
+				Reports a new computed physics mesh of [param piece] once the retained piece nodes are in the tree. [param from_mesh] is the index of its original mesh, or [code]-1[/code] if it has none.
+			</description>
+		</method>
+		<method name="_split_piece" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="piece" type="RID" />
+			<param index="1" name="mass_share" type="float" />
+			<description>
+				Called once per piece after the node has finished building and attaching the retained pieces. The first piece is this body. [param mass_share] is the piece's share of the total mass of the pieces. Look up a retained piece's node with [code]instance_from_id(PhysicsServer3D.body_get_object_instance_id(piece))[/code]. If attachment is deferred, the split callbacks and later event callbacks on this node are also deferred, in order.
+			</description>
+		</method>
+		<method name="_split_shape" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="piece" type="RID" />
+			<param index="1" name="index" type="int" />
+			<param index="2" name="shape" type="RID" />
+			<param index="3" name="from_shape" type="int" />
+			<description>
+				Reports a shape with cells on [param piece] once the retained piece nodes are in the tree. [param index] is its server index on the piece, and [param from_shape] is its original index, or [code]-1[/code] if it has none.
 			</description>
 		</method>
 		<method name="add_constant_central_force">
@@ -329,7 +378,7 @@
 		<signal name="split">
 			<param index="0" name="pieces" type="RigidBody3D[]" />
 			<description>
-				Emitted once the retained piece nodes are in the tree. This body comes first, followed by the siblings that were kept.
+				Emitted after [method _split_ended] once the retained piece nodes are in the tree. This body comes first, followed by the siblings that were kept and still exist.
 			</description>
 		</signal>
 	</signals>

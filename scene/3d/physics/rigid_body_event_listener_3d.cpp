@@ -32,6 +32,7 @@
 
 #include "core/object/callable_mp.h"
 #include "core/templates/hash_set.h"
+#include "core/templates/list.h"
 #include "core/templates/local_vector.h"
 #include "scene/3d/mesh_instance_3d.h"
 #include "scene/3d/physics/collision_polygon_3d.h"
@@ -134,10 +135,13 @@ struct SplitFactoryResult {
 	bool declined = false;
 };
 
-struct CrumbleNotice {
-	PackedVector3Array positions;
-	PackedFloat32Array masses;
-	bool emptied = false;
+struct ScriptCalls {
+	Vector<Callable> calls;
+	Callable after_release;
+	bool ready = false;
+	uint64_t deferred_split = 0;
+	ObjectID claim_server;
+	TypedArray<RID> unassigned_claims;
 };
 
 void release_split_claims(ObjectID p_server_id, const TypedArray<RID> &p_rids) {
@@ -155,6 +159,7 @@ struct SplitNotices {
 	LocalVector<SplitPieceNotice> pieces;
 	Vector<OldSplitShape> old_shapes;
 	Vector<OldSplitMesh> old_meshes;
+	Vector<Callable> script_calls;
 
 	TypedArray<RID> take_unassigned_claims() {
 		TypedArray<RID> remaining;
@@ -192,8 +197,10 @@ class RigidBody3DEventListener : public PhysicsBodyEventListener3D {
 	ObjectID body_id;
 	ObjectID intended_parent_id;
 	std::unique_ptr<SplitNotices> pending;
-	uint32_t split_notifications = 0;
-	LocalVector<CrumbleNotice> pending_crumbles;
+	List<ScriptCalls> pending_script_calls;
+	uint64_t next_deferred_split = 0;
+	bool dispatching_script_calls = false;
+	bool waiting_for_attachment = false;
 
 	static Vector<OldSplitMesh> _collect_meshes(const RigidBody3D &p_body);
 	static Vector<OldSplitShape> _collect_shapes(const RigidBody3D &p_body);
@@ -203,14 +210,23 @@ class RigidBody3DEventListener : public PhysicsBodyEventListener3D {
 	static void _delete_orphan(ObjectID p_node_id);
 	static void _replace_child(ObjectID p_body_id, ObjectID p_old_id, ObjectID p_new_id);
 	static void _draw_meshes(ObjectID p_body_id);
-	static void _finish_additions(const Ref<PhysicsBodyEventListener3D> &p_listener, ObjectID p_parent_id, const Array &p_deferred, const Array &p_pieces);
+	static void _flush_piece_calls(const Array &p_listeners);
+	static void _finish_additions(const Ref<PhysicsBodyEventListener3D> &p_listener, ObjectID p_parent_id, const Array &p_deferred, uint64_t p_split_id);
 	static void _add_shape(ObjectID p_piece_id, const OldSplitShape &p_old, SplitShapeNotice &r_shape);
 	static void _add_mesh(ObjectID p_piece_id, const OldSplitMesh &p_old, SplitMeshNotice &r_mesh, bool p_replace);
 
 	SplitPieceNotice *_find_pending_piece(RID p_piece);
-	void _publish_split(const Array &p_pieces);
-	void _publish_crumble(const CrumbleNotice &p_notice);
-	void _flush_crumbles();
+	void _replace_changed_shape(RigidBody3D &p_body, int p_index);
+	RigidBody3D *_get_script_body() const;
+	void _flush_script_calls();
+	void _publish_split(const Array &p_pieces, const Array &p_listeners);
+	void _publish_crumble(const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied);
+	void _call_mesh_changed(RID p_mesh, int p_index);
+	void _call_shape_changed(int p_index);
+	void _call_split_ended();
+	void _call_split_mesh(RID p_piece, RID p_mesh, int p_from_mesh);
+	void _call_split_piece(RID p_piece, double p_mass_share);
+	void _call_split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape);
 
 public:
 	void crumbled(RID p_body, const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied) override;
@@ -223,7 +239,8 @@ public:
 
 	explicit RigidBody3DEventListener(ObjectID p_body_id, ObjectID p_parent_id = ObjectID()) :
 			body_id(p_body_id),
-			intended_parent_id(p_parent_id) {}
+			intended_parent_id(p_parent_id),
+			waiting_for_attachment(p_parent_id.is_valid()) {}
 	~RigidBody3DEventListener();
 };
 
@@ -363,6 +380,7 @@ void RigidBody3DEventListener::split_piece(RID p_body, RID p_piece, double p_mas
 		pending->old_meshes = _collect_meshes(*body);
 	}
 	ERR_FAIL_NULL(pending.get());
+	pending->script_calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_split_piece).bind(p_piece, p_mass_share));
 	SplitPieceNotice piece;
 	piece.rid = p_piece;
 	if (p_piece != p_body) {
@@ -378,6 +396,7 @@ void RigidBody3DEventListener::split_piece(RID p_body, RID p_piece, double p_mas
 void RigidBody3DEventListener::split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape) {
 	SplitPieceNotice *piece = _find_pending_piece(p_piece);
 	ERR_FAIL_NULL(piece);
+	pending->script_calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_split_shape).bind(p_piece, p_index, p_shape, p_from_shape));
 	SplitShapeNotice shape = { p_index, p_from_shape, p_shape, false };
 	if (p_piece == pending->pieces[0].rid) {
 		piece->shapes.push_back(shape);
@@ -397,6 +416,7 @@ void RigidBody3DEventListener::split_shape(RID p_piece, int p_index, RID p_shape
 void RigidBody3DEventListener::split_mesh(RID p_piece, RID p_mesh, int p_from_mesh) {
 	SplitPieceNotice *piece = _find_pending_piece(p_piece);
 	ERR_FAIL_NULL(piece);
+	pending->script_calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_split_mesh).bind(p_piece, p_mesh, p_from_mesh));
 	SplitMeshNotice mesh = { p_mesh, p_from_mesh, PhysicsServer3D::get_singleton()->mesh_claim(p_mesh) == OK };
 	if (!mesh.claimed) {
 		piece->usable = false;
@@ -622,8 +642,7 @@ bool RigidBody3DEventListener::_check_factory_node(RigidBody3D *p_node, const Ha
 	return true;
 }
 
-void RigidBody3DEventListener::_publish_split(const Array &p_pieces) {
-	const Ref<PhysicsBodyEventListener3D> keep_alive(this);
+void RigidBody3DEventListener::_publish_split(const Array &p_pieces, const Array &p_listeners) {
 	RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
 	if (body && body->is_inside_tree() && !body->is_queued_for_deletion()) {
 		TypedArray<RigidBody3D> nodes;
@@ -637,16 +656,25 @@ void RigidBody3DEventListener::_publish_split(const Array &p_pieces) {
 		}
 		body->emit_signal(SNAME("split"), nodes);
 	}
-	--split_notifications;
-	_flush_crumbles();
+	_flush_piece_calls(p_listeners);
 }
 
-void RigidBody3DEventListener::_finish_additions(const Ref<PhysicsBodyEventListener3D> &p_listener, ObjectID p_parent_id, const Array &p_deferred, const Array &p_pieces) {
+void RigidBody3DEventListener::_flush_piece_calls(const Array &p_listeners) {
+	for (int i = 0; i < p_listeners.size(); i++) {
+		const Ref<PhysicsBodyEventListener3D> listener = p_listeners[i];
+		RigidBody3DEventListener *piece = Object::cast_to<RigidBody3DEventListener>(listener.ptr());
+		if (piece) {
+			piece->waiting_for_attachment = false;
+			piece->_flush_script_calls();
+		}
+	}
+}
+
+void RigidBody3DEventListener::_finish_additions(const Ref<PhysicsBodyEventListener3D> &p_listener, ObjectID p_parent_id, const Array &p_deferred, uint64_t p_split_id) {
 	RigidBody3DEventListener *listener = Object::cast_to<RigidBody3DEventListener>(p_listener.ptr());
 	ERR_FAIL_NULL(listener);
 	for (int i = 0; i < p_deferred.size(); i++) {
-		const Array insertion = p_deferred[i];
-		const ObjectID node_id = insertion[0];
+		const ObjectID node_id = p_deferred[i];
 		RigidBody3D *node = ObjectDB::get_instance<RigidBody3D>(node_id);
 		Node *parent = ObjectDB::get_instance<Node>(p_parent_id);
 		const RigidBody3D *source = ObjectDB::get_instance<RigidBody3D>(listener->body_id);
@@ -656,25 +684,26 @@ void RigidBody3DEventListener::_finish_additions(const Ref<PhysicsBodyEventListe
 		_delete_orphan(node_id);
 		_draw_meshes(node_id);
 	}
-	listener->_publish_split(p_pieces);
-	for (int i = 0; i < p_deferred.size(); i++) {
-		const Array insertion = p_deferred[i];
-		const Ref<PhysicsBodyEventListener3D> piece_listener = insertion[1];
-		RigidBody3DEventListener *piece = Object::cast_to<RigidBody3DEventListener>(piece_listener.ptr());
-		if (piece) {
-			piece->_flush_crumbles();
+	for (ScriptCalls &batch : listener->pending_script_calls) {
+		if (batch.deferred_split == p_split_id) {
+			batch.ready = true;
+			break;
 		}
 	}
+	listener->_flush_script_calls();
 }
 
 void RigidBody3DEventListener::split_ended(RID p_body) {
+	const Ref<PhysicsBodyEventListener3D> keep_alive(this);
 	std::unique_ptr<SplitNotices> split = std::move(pending);
 	ERR_FAIL_COND(!split || split->pieces.is_empty() || split->pieces[0].rid != p_body);
 	RigidBody3D *original = ObjectDB::get_instance<RigidBody3D>(body_id);
 	if (!original || original->is_queued_for_deletion()) {
 		return;
 	}
-	++split_notifications;
+	// Reserve the split's place before the factory or tree notifications can report more events.
+	ScriptCalls &batch = pending_script_calls.push_back(ScriptCalls())->get();
+	batch.calls = std::move(split->script_calls);
 	const ObjectID original_id = body_id;
 	Node *parent = original->get_parent();
 	const ObjectID parent_id = parent ? parent->get_instance_id() : intended_parent_id;
@@ -714,6 +743,7 @@ void RigidBody3DEventListener::split_ended(RID p_body) {
 
 	Array deferred;
 	Array attached;
+	Array piece_listeners;
 	for (uint32_t i = 1; i < split->pieces.size(); i++) {
 		SplitPieceNotice &piece = split->pieces[i];
 		original = ObjectDB::get_instance<RigidBody3D>(original_id);
@@ -759,23 +789,16 @@ void RigidBody3DEventListener::split_ended(RID p_body) {
 		parent->add_child(node);
 		node = ObjectDB::get_instance<RigidBody3D>(node_id);
 		if (node && !node->get_parent()) {
-			deferred.push_back(Array{ node_id, listener });
+			deferred.push_back(node_id);
 		} else {
 			_draw_meshes(node_id);
 		}
 		attached.push_back(node_id);
+		piece_listeners.push_back(listener);
 	}
 
 	for (const SplitFactoryResult &choice : factory) {
 		_delete_orphan(choice.node);
-	}
-	for (uint32_t i = 1; i < split->pieces.size(); i++) {
-		for (SplitMeshNotice &mesh : split->pieces[i].meshes) {
-			if (mesh.claimed) {
-				mesh.claimed = false;
-				PhysicsServer3D::get_singleton()->free_rid(mesh.rid);
-			}
-		}
 	}
 	for (ObjectID id : departing_nodes) {
 		Node *node = ObjectDB::get_instance<Node>(id);
@@ -787,53 +810,78 @@ void RigidBody3DEventListener::split_ended(RID p_body) {
 		const OldSplitMesh old = mesh.from >= 0 && mesh.from < split->old_meshes.size() ? split->old_meshes[mesh.from] : OldSplitMesh();
 		_add_mesh(original_id, old, mesh, true);
 	}
-	if (!deferred.is_empty() || split_notifications > 1) {
-		callable_mp_static(&RigidBody3DEventListener::_finish_additions).call_deferred(Ref<PhysicsBodyEventListener3D>(this), parent_id, deferred, attached);
+	batch.calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_split_ended));
+	batch.after_release = callable_mp(this, &RigidBody3DEventListener::_publish_split).bind(attached, piece_listeners);
+	batch.claim_server = split->server_id;
+	batch.unassigned_claims = split->take_unassigned_claims();
+	if (!deferred.is_empty()) {
+		batch.deferred_split = ++next_deferred_split;
+		callable_mp_static(&RigidBody3DEventListener::_finish_additions).call_deferred(keep_alive, parent_id, deferred, batch.deferred_split);
 	} else {
-		_publish_split(attached);
+		batch.ready = true;
+		_flush_script_calls();
 	}
 }
 
 void RigidBody3DEventListener::shape_changed(RID p_body, int p_index) {
+	const Ref<PhysicsBodyEventListener3D> keep_alive(this);
 	RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
 	if (!body || body->get_rid() != p_body) {
 		return;
 	}
-	const Vector<OldSplitShape> old_shapes = _collect_shapes(*body);
+	ScriptCalls &batch = pending_script_calls.push_back(ScriptCalls())->get();
+	batch.calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_shape_changed).bind(p_index));
+	_replace_changed_shape(*body, p_index);
+	batch.ready = true;
+	_flush_script_calls();
+}
+
+void RigidBody3DEventListener::_replace_changed_shape(RigidBody3D &p_body, int p_index) {
+	const Vector<OldSplitShape> old_shapes = _collect_shapes(p_body);
 	if (p_index < 0 || p_index >= old_shapes.size()) {
 		return;
 	}
 	const OldSplitShape &old = old_shapes[p_index];
 	CollisionShape3D *authored = ObjectDB::get_instance<CollisionShape3D>(old.node);
-	if (!authored || old.authored.is_null() || authored->get_parent() != body) {
+	if (!authored || old.authored.is_null() || authored->get_parent() != &p_body) {
 		return;
 	}
 
 	ComputedCollisionShape3D *computed = memnew(ComputedCollisionShape3D(old.authored, RID()));
 	const ObjectID computed_id = computed->get_instance_id();
-	if (computed->adopt_body_shape(*body, p_index, old.disabled) != OK) {
+	if (computed->adopt_body_shape(p_body, p_index, old.disabled) != OK) {
 		memdelete(computed);
 		return;
 	}
-	body->_forget_shape_owner_slot(old.owner, 0);
-	body->shapes.erase(old.owner);
+	p_body._forget_shape_owner_slot(old.owner, 0);
+	p_body.shapes.erase(old.owner);
 	_forget_owner(authored);
 	_replace_child(body_id, old.node, computed_id);
 }
 
 void RigidBody3DEventListener::mesh_changed(RID p_body, RID p_mesh, int p_index) {
+	const Ref<PhysicsBodyEventListener3D> keep_alive(this);
 	RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
 	if (!body || body->get_rid() != p_body) {
 		return;
 	}
+	ScriptCalls &batch = pending_script_calls.push_back(ScriptCalls())->get();
+	batch.calls.push_back(callable_mp(this, &RigidBody3DEventListener::_call_mesh_changed).bind(p_mesh, p_index));
 	const Vector<OldSplitMesh> meshes = _collect_meshes(*body);
 	const OldSplitMesh old = p_index >= 0 && p_index < meshes.size() ? meshes[p_index] : OldSplitMesh();
-	SplitMeshNotice mesh = { p_mesh, p_index, PhysicsServer3D::get_singleton()->mesh_claim(p_mesh) == OK };
-	ERR_FAIL_COND_MSG(!mesh.claimed, "Could not claim a changed physics mesh.");
-	_add_mesh(body_id, old, mesh, true);
+	PhysicsServer3D *server = PhysicsServer3D::get_singleton();
+	batch.claim_server = server->get_instance_id();
+	SplitMeshNotice mesh = { p_mesh, p_index, server->mesh_claim(p_mesh) == OK };
 	if (mesh.claimed) {
-		PhysicsServer3D::get_singleton()->free_rid(mesh.rid);
+		_add_mesh(body_id, old, mesh, true);
+		if (mesh.claimed) {
+			batch.unassigned_claims.push_back(mesh.rid);
+		}
+	} else {
+		ERR_PRINT("Could not claim a changed physics mesh.");
 	}
+	batch.ready = true;
+	_flush_script_calls();
 }
 
 void RigidBody3DEventListener::crumbled(RID p_body, const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied) {
@@ -841,44 +889,97 @@ void RigidBody3DEventListener::crumbled(RID p_body, const PackedVector3Array &p_
 	if (!body || body->get_rid() != p_body) {
 		return;
 	}
-	const CrumbleNotice notice = { p_positions, p_masses, p_emptied };
-	if (split_notifications > 0 || (intended_parent_id.is_valid() && !body->is_inside_tree())) {
-		pending_crumbles.push_back(notice);
-	} else {
-		_publish_crumble(notice);
-	}
+	ScriptCalls &batch = pending_script_calls.push_back(ScriptCalls())->get();
+	batch.calls.push_back(callable_mp(this, &RigidBody3DEventListener::_publish_crumble).bind(p_positions, p_masses, p_emptied));
+	batch.ready = true;
+	_flush_script_calls();
 }
 
-void RigidBody3DEventListener::_publish_crumble(const CrumbleNotice &p_notice) {
-	const Ref<PhysicsBodyEventListener3D> keep_alive(this);
-	RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
+void RigidBody3DEventListener::_publish_crumble(const PackedVector3Array &p_positions, const PackedFloat32Array &p_masses, bool p_emptied) {
+	RigidBody3D *body = _get_script_body();
 	if (!body) {
 		return;
 	}
-	GDVIRTUAL_CALL_PTR(body, _crumbled, p_notice.positions, p_notice.masses, p_notice.emptied);
+	GDVIRTUAL_CALL_PTR(body, _crumbled, p_positions, p_masses, p_emptied);
 	body = ObjectDB::get_instance<RigidBody3D>(body_id);
 	if (!body) {
 		return;
 	}
-	body->emit_signal(SNAME("crumbled"), p_notice.positions, p_notice.masses, p_notice.emptied);
+	body->emit_signal(SNAME("crumbled"), p_positions, p_masses, p_emptied);
 	body = ObjectDB::get_instance<RigidBody3D>(body_id);
-	if (body && p_notice.emptied) {
+	if (body && p_emptied) {
 		body->queue_free();
 	}
 }
 
-void RigidBody3DEventListener::_flush_crumbles() {
-	const RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
-	if (!body || !body->is_inside_tree() || split_notifications > 0) {
+RigidBody3D *RigidBody3DEventListener::_get_script_body() const {
+	RigidBody3D *body = ObjectDB::get_instance<RigidBody3D>(body_id);
+	return body && !body->is_queued_for_deletion() ? body : nullptr;
+}
+
+void RigidBody3DEventListener::_flush_script_calls() {
+	const RigidBody3D *body = _get_script_body();
+	if (dispatching_script_calls || (body && intended_parent_id.is_valid() && (waiting_for_attachment || !body->is_inside_tree()))) {
 		return;
 	}
-	const LocalVector<CrumbleNotice> notices = std::move(pending_crumbles);
-	for (const CrumbleNotice &notice : notices) {
-		_publish_crumble(notice);
+	const Ref<PhysicsBodyEventListener3D> keep_alive(this);
+	dispatching_script_calls = true;
+	while (!pending_script_calls.is_empty() && pending_script_calls.front()->get().ready) {
+		ScriptCalls batch = std::move(pending_script_calls.front()->get());
+		pending_script_calls.pop_front();
+		for (const Callable &call : batch.calls) {
+			call.call();
+		}
+		release_split_claims(batch.claim_server, batch.unassigned_claims);
+		if (batch.after_release.is_valid()) {
+			batch.after_release.call();
+		}
+	}
+	dispatching_script_calls = false;
+}
+
+void RigidBody3DEventListener::_call_mesh_changed(RID p_mesh, int p_index) {
+	if (RigidBody3D *body = _get_script_body()) {
+		GDVIRTUAL_CALL_PTR(body, _mesh_changed, p_mesh, p_index);
+	}
+}
+
+void RigidBody3DEventListener::_call_shape_changed(int p_index) {
+	if (RigidBody3D *body = _get_script_body()) {
+		GDVIRTUAL_CALL_PTR(body, _shape_changed, p_index);
+	}
+}
+
+void RigidBody3DEventListener::_call_split_ended() {
+	if (RigidBody3D *body = _get_script_body()) {
+		GDVIRTUAL_CALL_PTR(body, _split_ended);
+	}
+}
+
+void RigidBody3DEventListener::_call_split_mesh(RID p_piece, RID p_mesh, int p_from_mesh) {
+	if (RigidBody3D *body = _get_script_body()) {
+		GDVIRTUAL_CALL_PTR(body, _split_mesh, p_piece, p_mesh, p_from_mesh);
+	}
+}
+
+void RigidBody3DEventListener::_call_split_piece(RID p_piece, double p_mass_share) {
+	if (RigidBody3D *body = _get_script_body()) {
+		GDVIRTUAL_CALL_PTR(body, _split_piece, p_piece, p_mass_share);
+	}
+}
+
+void RigidBody3DEventListener::_call_split_shape(RID p_piece, int p_index, RID p_shape, int p_from_shape) {
+	if (RigidBody3D *body = _get_script_body()) {
+		GDVIRTUAL_CALL_PTR(body, _split_shape, p_piece, p_index, p_shape, p_from_shape);
 	}
 }
 
 RigidBody3DEventListener::~RigidBody3DEventListener() {
+	for (const ScriptCalls &batch : pending_script_calls) {
+		if (!batch.unassigned_claims.is_empty()) {
+			callable_mp_static(&release_split_claims).call_deferred(batch.claim_server, batch.unassigned_claims);
+		}
+	}
 	if (pending) {
 		// A server can drop its listener during a call into the server itself.
 		const TypedArray<RID> remaining = pending->take_unassigned_claims();

@@ -260,6 +260,12 @@ private:
 	friend struct TestPhysicsBodyEvents3D::BareRigidBody;
 	GDVIRTUAL1R(TypedArray<RigidBody3D>, _create_pieces, const TypedArray<RID> &)
 	GDVIRTUAL3(_crumbled, const PackedVector3Array &, const PackedFloat32Array &, bool)
+	GDVIRTUAL2(_mesh_changed, RID, int)
+	GDVIRTUAL1(_shape_changed, int)
+	GDVIRTUAL0(_split_ended)
+	GDVIRTUAL3(_split_mesh, RID, RID, int)
+	GDVIRTUAL2(_split_piece, RID, double)
+	GDVIRTUAL4(_split_shape, RID, int, RID, int)
 
 	static Ref<PhysicsBodyEventListener3D> _create_body_event_listener(ObjectID p_body);
 	struct WithoutBody {};

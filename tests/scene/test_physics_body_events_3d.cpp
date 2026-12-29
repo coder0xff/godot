@@ -723,6 +723,7 @@ class SplitServerScript : public AdoptionRecorder {
 public:
 	HashMap<RID, Ref<PhysicsBodyEventListener3D>> listeners;
 	HashMap<RID, Vector<RID>> slots;
+	HashMap<RID, uint64_t> object_ids;
 	HashSet<RID> offered;
 	HashSet<RID> outstanding;
 	Vector<RID> released;
@@ -732,7 +733,7 @@ public:
 	RID mesh_instance;
 
 	SplitServerScript() {
-		for (const char *method : { "_box_shape_create", "_shape_set_data", "_shape_set_custom_solver_bias", "_shape_get_custom_solver_bias", "_body_add_shape", "_body_remove_shape", "_body_set_shape_transform", "_body_set_shape_disabled", "_body_get_shape_count", "_body_get_shape", "_body_get_shape_transform", "_shape_claim", "_mesh_claim", "_mesh_set_instance" }) {
+		for (const char *method : { "_box_shape_create", "_shape_set_data", "_shape_set_custom_solver_bias", "_shape_get_custom_solver_bias", "_body_add_shape", "_body_remove_shape", "_body_set_shape_transform", "_body_set_shape_disabled", "_body_get_shape_count", "_body_get_shape", "_body_get_shape_transform", "_body_get_object_instance_id", "_shape_claim", "_mesh_claim", "_mesh_set_instance" }) {
 			returns.insert(method, Variant());
 		}
 	}
@@ -753,6 +754,11 @@ public:
 			} else {
 				listeners.erase(rid);
 			}
+		} else if (p_method == "_body_attach_object_instance_id") {
+			object_ids.insert(rid, uint64_t(*p_args[1]));
+		} else if (p_method == "_body_get_object_instance_id") {
+			const uint64_t *id = object_ids.getptr(rid);
+			return id ? *id : uint64_t(0);
 		} else if (p_method == "_body_add_shape") {
 			slots[rid].push_back(RID(*p_args[1]));
 		} else if (p_method == "_body_remove_shape") {
@@ -800,6 +806,7 @@ public:
 		} else if (p_method == "_free_rid") {
 			listeners.erase(rid);
 			slots.erase(rid);
+			object_ids.erase(rid);
 			if (outstanding.has(rid)) {
 				outstanding.erase(rid);
 				released.push_back(rid);
@@ -1558,14 +1565,12 @@ class SplitOnUnparent : public Node {
 protected:
 	void _notification(int p_what) {
 		if (p_what == NOTIFICATION_UNPARENTED) {
-			finish_test_split(listener, source, piece);
+			report_split.call();
 		}
 	}
 
 public:
-	Ref<PhysicsBodyEventListener3D> listener;
-	RID source;
-	RID piece;
+	Callable report_split;
 };
 
 class BodyEventOrderProbe : public Object {
@@ -1591,9 +1596,7 @@ TEST_CASE("[PhysicsServer3D][Body events] A busy parent defers only the sibling 
 	CHECK(source->connect("crumbled", callable_mp(&probe, &BodyEventOrderProbe::crumbled)) == OK);
 	const Ref<PhysicsBodyEventListener3D> source_listener = start_split(*recorder, source_rid, piece);
 	SplitOnUnparent *trigger = memnew(SplitOnUnparent);
-	trigger->listener = source_listener;
-	trigger->source = source_rid;
-	trigger->piece = piece;
+	trigger->report_split = callable_mp_static(&finish_test_split).bind(source_listener, source_rid, piece);
 	parent->add_child(trigger);
 	// add_child reports that the parent is blocked during remove_child's notification.
 	ERR_PRINT_OFF;
@@ -1618,6 +1621,148 @@ TEST_CASE("[PhysicsServer3D][Body events] A busy parent defers only the sibling 
 	const Vector<StringName> order = { "split", "crumbled" };
 	CHECK(probe.events == order);
 }
+
+#ifdef MODULE_GDSCRIPT_ENABLED
+static void report_split_with_geometry(const Ref<PhysicsBodyEventListener3D> &p_listener, RID p_body, RID p_piece, RID p_keeper_shape, RID p_piece_shape, RID p_piece_mesh) {
+	p_listener->call("split_shape", p_body, 0, p_keeper_shape, 0);
+	p_listener->call("split_piece", p_body, p_piece, 0.4);
+	p_listener->call("split_shape", p_piece, 0, p_piece_shape, 0);
+	p_listener->call("split_mesh", p_piece, p_piece_mesh, -1);
+	p_listener->call("split_ended", p_body);
+}
+
+TEST_CASE("[PhysicsServer3D][Body events] GDScript sees a fully attached piece before the split signal") {
+	bool deferred = false;
+	bool free_piece = false;
+	SUBCASE("Immediate attachment") {}
+	SUBCASE("Busy parent") {
+		deferred = true;
+	}
+	SUBCASE("The script frees the piece") {
+		free_piece = true;
+	}
+
+	ScriptedServer server;
+	SplitServerScript *recorder = memnew(SplitServerScript);
+	server.set_script_instance(recorder);
+	AdoptionScene scene;
+	Node3D *parent = make_split_parent(scene);
+	RigidBody3D *source = make_split_source(*parent);
+	CollisionShape3D *keeper = memnew(CollisionShape3D);
+	Ref<BoxShape3D> keeper_shape;
+	keeper_shape.instantiate();
+	keeper->set_shape(keeper_shape);
+	source->add_child(keeper);
+
+	GDScriptLanguage::get_singleton()->init();
+	Ref<GDScript> script = memnew(GDScript);
+	script->set_source_code(R"(
+extends RigidBody3D
+
+var event_server: PhysicsServer3D
+var free_piece: bool
+var calls: Array[String] = []
+var piece_ready := false
+var signal_count := 0
+var replacement_shape_ready := false
+var replacement_mesh_ready := false
+
+func _split_piece(piece: RID, _mass_share: float) -> void:
+	if piece == get_rid():
+		calls.append("keeper")
+		return
+	calls.append("piece")
+	var piece_node := instance_from_id(event_server.body_get_object_instance_id(piece)) as RigidBody3D
+	if piece_node == null or not piece_node.is_inside_tree():
+		return
+	piece_ready = (
+		piece_node.get_rid() == piece
+		and piece_node.get_child_count() == 2
+		and piece_node.get_child(0) is ComputedCollisionShape3D
+		and piece_node.get_child(1) is ComputedMesh3D
+	)
+	if free_piece:
+		piece_node.free()
+
+func _split_shape(piece: RID, _index: int, _shape: RID, _from_shape: int) -> void:
+	calls.append("keeper shape" if piece == get_rid() else "piece shape")
+
+func _split_mesh(_piece: RID, _mesh: RID, _from_mesh: int) -> void:
+	calls.append("piece mesh")
+
+func _split_ended() -> void:
+	calls.append("split ended")
+
+func _shape_changed(index: int) -> void:
+	calls.append("shape changed")
+	replacement_shape_ready = shape_owner_get_owner(shape_find_owner(index)) is ComputedCollisionShape3D
+
+func _mesh_changed(_mesh: RID, _index: int) -> void:
+	calls.append("mesh changed")
+	replacement_mesh_ready = get_child(1) is ComputedMesh3D
+
+func _crumbled(_positions: PackedVector3Array, _masses: PackedFloat32Array, _emptied: bool) -> void:
+	calls.append("crumble override")
+
+func on_split(pieces: Array[RigidBody3D]) -> void:
+	calls.append("split signal")
+	signal_count = pieces.size()
+
+func on_crumbled(_positions: PackedVector3Array, _masses: PackedFloat32Array, _emptied: bool) -> void:
+	calls.append("crumble signal")
+)");
+	REQUIRE(script->reload() == OK);
+	source->set_script(script);
+	source->set("event_server", &server);
+	source->set("free_piece", free_piece);
+	CHECK(source->connect("split", Callable(source, "on_split")) == OK);
+	CHECK(source->connect("crumbled", Callable(source, "on_crumbled")) == OK);
+
+	const RID body = source->get_rid();
+	const RID piece = RID::from_uint64(1001);
+	const RID shape = RID::from_uint64(1021);
+	const RID mesh = RID::from_uint64(1031);
+	const RID replacement_mesh = RID::from_uint64(1032);
+	recorder->offered.insert(shape);
+	recorder->offered.insert(mesh);
+	recorder->offered.insert(replacement_mesh);
+	recorder->slots[piece] = { shape };
+	const Ref<PhysicsBodyEventListener3D> listener = start_split(*recorder, body, piece);
+	const Array calls_before_split = source->get("calls");
+	CHECK(calls_before_split.is_empty());
+
+	const Callable report = callable_mp_static(&report_split_with_geometry).bind(listener, body, piece, keeper_shape->get_rid(), shape, mesh);
+	if (deferred) {
+		SplitOnUnparent *trigger = memnew(SplitOnUnparent);
+		trigger->report_split = report;
+		parent->add_child(trigger);
+		ERR_PRINT_OFF;
+		parent->remove_child(trigger);
+		ERR_PRINT_ON;
+		memdelete(trigger);
+		CHECK(parent->get_child_count() == 1);
+	} else {
+		report.call();
+		CHECK(bool(source->get("piece_ready")));
+	}
+
+	listener->call("shape_changed", body, 0);
+	listener->call("mesh_changed", body, replacement_mesh, -1);
+	listener->call("crumbled", body, PackedVector3Array(), PackedFloat32Array(), false);
+	if (deferred) {
+		const Array calls_before_attachment = source->get("calls");
+		CHECK(calls_before_attachment.is_empty());
+		MessageQueue::get_singleton()->flush();
+	}
+	const TypedArray<String> expected = { "keeper", "keeper shape", "piece", "piece shape", "piece mesh", "split ended", "split signal", "shape changed", "mesh changed", "crumble override", "crumble signal" };
+	const Array calls = source->get("calls");
+	CHECK(calls == expected);
+	CHECK(bool(source->get("piece_ready")));
+	CHECK(int(source->get("signal_count")) == (free_piece ? 1 : 2));
+	CHECK(bool(source->get("replacement_shape_ready")));
+	CHECK(bool(source->get("replacement_mesh_ready")));
+}
+#endif // MODULE_GDSCRIPT_ENABLED
 
 #ifdef MODULE_GODOT_PHYSICS_3D_ENABLED
 class NativeSplitServer : public GodotPhysicsServer3D {
