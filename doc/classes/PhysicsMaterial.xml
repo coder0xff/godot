@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<class xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" name="PhysicsMaterial" inherits="Resource" api_type="core" xsi:noNamespaceSchemaLocation="../class.xsd">
+<class name="PhysicsMaterial" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
 	<brief_description>
 		Surface properties and optional Fields material properties for physics bodies.
 	</brief_description>
@@ -134,55 +134,55 @@
 				Returns the stored [member volume_stiffness_factor].
 			</description>
 		</method>
-		<method name="has_density">
+		<method name="has_density" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns whether [member density] is explicitly set rather than inherited.
 			</description>
 		</method>
-		<method name="has_emissivity">
+		<method name="has_emissivity" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns whether [member emissivity] is explicitly set rather than inherited.
 			</description>
 		</method>
-		<method name="has_latent_heat">
+		<method name="has_latent_heat" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns whether [member latent_heat] is explicitly set rather than inherited.
 			</description>
 		</method>
-		<method name="has_liquid_specific_heat">
+		<method name="has_liquid_specific_heat" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns whether [member liquid_specific_heat] is explicitly set rather than inherited.
 			</description>
 		</method>
-		<method name="has_melting_temperature">
+		<method name="has_melting_temperature" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns whether [member melting_temperature] is explicitly set rather than inherited.
 			</description>
 		</method>
-		<method name="has_resistivity">
+		<method name="has_resistivity" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns whether [member resistivity] is explicitly set rather than inherited.
 			</description>
 		</method>
-		<method name="has_resistivity_temperature_coefficient">
+		<method name="has_resistivity_temperature_coefficient" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns whether [member resistivity_temperature_coefficient] is explicitly set rather than inherited.
 			</description>
 		</method>
-		<method name="has_specific_heat">
+		<method name="has_specific_heat" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns whether [member specific_heat] is explicitly set rather than inherited.
 			</description>
 		</method>
-		<method name="has_thermal_conductivity">
+		<method name="has_thermal_conductivity" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns whether [member thermal_conductivity] is explicitly set rather than inherited.
