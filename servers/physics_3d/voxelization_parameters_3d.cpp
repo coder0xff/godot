@@ -107,12 +107,12 @@ void VoxelizationParameters3D::_bind_methods() {
 }
 
 void VoxelizationParameters3D::_validate_property(PropertyInfo &p_property) const {
-	const StringName &name = p_property.name;
-	if ((name == "pitch" && parameters.pitch_mode == PITCH_UNSPECIFIED) ||
-			((name == "rotation" || name == "rotation_order" || name == "rotation_fixed_x" || name == "rotation_fixed_y" || name == "rotation_fixed_z") && parameters.orientation_mode != ORIENTATION_EULER) ||
-			(name == "face_direction" && parameters.orientation_mode != ORIENTATION_FACE_DIRECTION) ||
-			(name == "quaternion" && parameters.orientation_mode != ORIENTATION_QUATERNION) ||
-			((name == "position" || name == "position_fixed_x" || name == "position_fixed_y" || name == "position_fixed_z") && parameters.position_mode == POSITION_UNSPECIFIED)) {
+	const StringName &property_name = p_property.name;
+	if ((property_name == "pitch" && parameters.pitch_mode == PITCH_UNSPECIFIED) ||
+			((property_name == "rotation" || property_name == "rotation_order" || property_name == "rotation_fixed_x" || property_name == "rotation_fixed_y" || property_name == "rotation_fixed_z") && parameters.orientation_mode != ORIENTATION_EULER) ||
+			(property_name == "face_direction" && parameters.orientation_mode != ORIENTATION_FACE_DIRECTION) ||
+			(property_name == "quaternion" && parameters.orientation_mode != ORIENTATION_QUATERNION) ||
+			((property_name == "position" || property_name == "position_fixed_x" || property_name == "position_fixed_y" || property_name == "position_fixed_z") && parameters.position_mode == POSITION_UNSPECIFIED)) {
 		p_property.usage &= ~PROPERTY_USAGE_EDITOR;
 	}
 }
