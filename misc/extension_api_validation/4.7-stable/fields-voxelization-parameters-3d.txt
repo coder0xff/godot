@@ -1,0 +1,4 @@
+Validate extension JSON: Error: Field 'classes/PhysicsServer3D/methods/body_add_shape/arguments': size changed value in new API, from 4 to 5.
+Validate extension JSON: Error: Field 'classes/PhysicsServer3D/methods/body_set_shape/arguments': size changed value in new API, from 3 to 4.
+
+Both methods gained an optional voxelization argument. Compatibility methods retain the original hashes.
