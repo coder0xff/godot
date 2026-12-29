@@ -44,6 +44,7 @@
 		</member>
 		<member name="voxelization" type="VoxelizationParameters3D" setter="set_voxelization" getter="get_voxelization">
 			The voxelization parameters passed to a supporting backend when this shape is added to a body. A change replaces the shape at its current index. This property is ignored on area shapes.
+			If the active physics server does not support voxelization parameters, the shape is added or replaced as usual and this node warns once. A null resource or one with all modes unspecified is omitted when saving the scene.
 		</member>
 	</members>
 </class>

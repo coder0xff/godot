@@ -276,7 +276,7 @@
 			<param index="4" name="voxelization" type="VoxelizationParameters3D" default="null" />
 			<description>
 				Adds a shape to the body, along with a transform matrix. Shapes are usually referenced by their index, so you should track which shape has a given index.
-				A backend that supports voxelization uses the supplied grid parameters. The values are copied during the call. Leaving [param voxelization] null leaves all parameters unspecified.
+				A backend that supports voxelization uses the supplied grid parameters. The values are copied during the call. Leaving [param voxelization] null leaves all parameters unspecified. An unsupported backend ignores the parameters.
 			</description>
 		</method>
 		<method name="body_apply_central_force">
@@ -645,7 +645,7 @@
 			<param index="3" name="voxelization" type="VoxelizationParameters3D" default="null" />
 			<description>
 				Substitutes a given body shape by another. The old shape is selected by its index, the new one by its [RID].
-				A backend that supports voxelization uses the supplied grid parameters. The values are copied during the call. Pass the same shape [RID] to replace only its voxelization parameters.
+				A backend that supports voxelization uses the supplied grid parameters. The values are copied during the call. Pass the same shape [RID] to replace only its voxelization parameters. An unsupported backend ignores the parameters.
 			</description>
 		</method>
 		<method name="body_set_shape_disabled">

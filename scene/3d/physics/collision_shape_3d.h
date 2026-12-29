@@ -40,8 +40,11 @@ class CollisionShape3D : public Node3D {
 
 	Ref<Shape3D> shape;
 	Ref<VoxelizationParameters3D> voxelization;
+	bool voxelization_warning_shown = false;
 
+	void _add_shape_to_owner();
 	void _voxelization_changed();
+	void _warn_if_voxelization_unsupported(Error p_error);
 
 	uint32_t owner_id = 0;
 	CollisionObject3D *collision_object = nullptr;
@@ -66,11 +69,11 @@ protected:
 protected:
 	void _notification(int p_what);
 	static void _bind_methods();
+	void _validate_property(PropertyInfo &p_property) const;
 
 #ifdef DEBUG_ENABLED
 	bool _property_can_revert(const StringName &p_name) const;
 	bool _property_get_revert(const StringName &p_name, Variant &r_property) const;
-	void _validate_property(PropertyInfo &p_property) const;
 #endif // DEBUG_ENABLED
 
 public:

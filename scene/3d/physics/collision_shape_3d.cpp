@@ -88,7 +88,7 @@ void CollisionShape3D::_notification(int p_what) {
 				owner_id = collision_object->create_shape_owner(this);
 				collision_object->_shape_owner_set_voxelization(owner_id, voxelization);
 				if (shape.is_valid()) {
-					collision_object->_shape_owner_add_shape(owner_id, shape);
+					_add_shape_to_owner();
 				}
 
 				_update_in_shape_owner();
@@ -227,7 +227,7 @@ void CollisionShape3D::set_shape(const Ref<Shape3D> &p_shape) {
 	if (collision_object) {
 		collision_object->shape_owner_clear_shapes(owner_id);
 		if (shape.is_valid()) {
-			collision_object->_shape_owner_add_shape(owner_id, shape);
+			_add_shape_to_owner();
 		}
 	}
 
@@ -260,13 +260,24 @@ Ref<VoxelizationParameters3D> CollisionShape3D::get_voxelization() const {
 	return voxelization;
 }
 
+void CollisionShape3D::_add_shape_to_owner() {
+	_warn_if_voxelization_unsupported(collision_object->_shape_owner_add_shape(owner_id, shape));
+}
+
+void CollisionShape3D::_warn_if_voxelization_unsupported(Error p_error) {
+	if (p_error == ERR_UNAVAILABLE && !voxelization_warning_shown) {
+		voxelization_warning_shown = true;
+		WARN_PRINT(vformat("CollisionShape3D '%s': the active PhysicsServer3D does not support voxelization parameters.", get_name()));
+	}
+}
+
 void CollisionShape3D::_voxelization_changed() {
 	if (!collision_object) {
 		return;
 	}
-	collision_object->_shape_owner_set_voxelization(owner_id, voxelization);
+	_warn_if_voxelization_unsupported(collision_object->_shape_owner_set_voxelization(owner_id, voxelization));
 	if (shape.is_valid() && collision_object->shape_owner_get_shape_count(owner_id) == 0) {
-		collision_object->_shape_owner_add_shape(owner_id, shape);
+		_add_shape_to_owner();
 	}
 }
 
@@ -335,8 +346,13 @@ bool CollisionShape3D::_property_get_revert(const StringName &p_name, Variant &r
 	}
 	return false;
 }
+#endif // DEBUG_ENABLED
 
 void CollisionShape3D::_validate_property(PropertyInfo &p_property) const {
+	if (p_property.name == "voxelization" && (voxelization.is_null() || voxelization->is_unspecified())) {
+		p_property.usage &= ~PROPERTY_USAGE_STORAGE;
+	}
+#ifdef DEBUG_ENABLED
 	if (p_property.name == "debug_color") {
 		if (debug_color == _get_default_debug_color()) {
 			p_property.usage = PROPERTY_USAGE_DEFAULT & ~PROPERTY_USAGE_STORAGE;
@@ -344,8 +360,10 @@ void CollisionShape3D::_validate_property(PropertyInfo &p_property) const {
 			p_property.usage = PROPERTY_USAGE_DEFAULT;
 		}
 	}
+#endif // DEBUG_ENABLED
 }
 
+#ifdef DEBUG_ENABLED
 void CollisionShape3D::_shape_changed() {
 	if (shape->get_debug_color() != debug_color) {
 		set_debug_color(shape->get_debug_color());
