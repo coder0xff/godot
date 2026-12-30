@@ -17,15 +17,16 @@ on:
   push:
     branches: [fields/master]
   workflow_dispatch:
+    inputs:
+      rebuild_suffix:
+        description: Optional distinct suffix for a deliberate rebuild
+        type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}|${{ github.ref_name }}
-  cancel-in-progress: false
-
 env:
+  REBUILD_SUFFIX: ${{ inputs.rebuild_suffix }}
   SCONS_FLAGS: >-
     production=yes
     verbose=yes
@@ -45,19 +46,21 @@ jobs:
     name: Release name
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      contents: write # Required to see draft releases in the preflight listing.
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
-      - name: Tag from the commit's date and hash
+      - name: Refuse existing tags and releases
         id: tag
-        run: |
-          day=$(TZ=UTC git show -s --format=%cd --date=format-local:%Y%m%d HEAD)
-          tag="fields-${day}-$(git rev-parse --short=7 HEAD)"
-          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
-          echo "Release tag: ${tag}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/fields_release.sh preflight
 
   linux:
     name: 🐧 Linux editor (x86_64, glibc 2.28)
@@ -296,6 +299,9 @@ jobs:
     needs: [meta, linux, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    concurrency:
+      group: fields-release-${{ needs.meta.outputs.tag }}
+      cancel-in-progress: false
     permissions:
       contents: write
     env:
@@ -326,13 +332,14 @@ jobs:
 
       - name: Checksums and notes
         run: |
+          export LC_ALL=C
           cd dist
           sha256sum -- * > ../SHA256SUMS.txt
           sha512sum -- * > ../SHA512-SUMS.txt
           mv ../SHA256SUMS.txt ../SHA512-SUMS.txt .
           cat SHA256SUMS.txt
           {
-            echo "Godot editor built from \`fields/master\` at ${GITHUB_SHA} (upstream Godot plus the Fields patches)."
+            echo "Godot editor built from \`${GITHUB_REF_NAME}\` at ${GITHUB_SHA} (upstream Godot plus the Fields patches)."
             echo
             echo "- Version string: \`${{ needs.linux.outputs.version }}\` (Linux), \`${{ needs.windows.outputs.version }}\` (Windows)"
             echo "- Build: \`target=editor ${SCONS_FLAGS}\`, \`BUILD_NAME=${BUILD_NAME}\`"
@@ -348,12 +355,14 @@ jobs:
           } > ../notes.md
           cat ../notes.md
 
-      - name: Publish
-        run: |
-          if gh release view "${TAG}" > /dev/null 2>&1; then
-            gh release upload "${TAG}" dist/* --clobber
-            gh release edit "${TAG}" --notes-file notes.md
-          else
-            gh release create "${TAG}" dist/* --target "${GITHUB_SHA}" --title "${TAG}" --notes-file notes.md
-          fi
-          gh release view "${TAG}"
+      - name: Verify the release bundle
+        run: bash .github/scripts/fields_release.sh verify
+
+      - name: Retain the release bundle
+        uses: ./.github/actions/upload-artifact
+        with:
+          name: fields-release-${{ needs.meta.outputs.tag }}
+          path: dist/
+
+      - name: Publish the new release
+        run: bash .github/scripts/fields_release.sh publish
